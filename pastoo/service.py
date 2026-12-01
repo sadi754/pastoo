@@ -496,7 +496,7 @@ class BackupService:
     def _task_main(self, job, lock, target, args):
         try:
             result = target(job, *args)
-        except (ValueError, KeyError) as e:     # a request that can't be done - no traceback needed
+        except (ValueError, KeyError, RemoteError) as e:     # a request that can't be done - no traceback needed
             self._task_line(f"== error: {e}")
             result = {"status": "failed", "error": str(e)}
         except Exception as e:

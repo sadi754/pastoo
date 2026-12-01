@@ -1,0 +1,34 @@
+# Changelog
+
+## 1.2.1
+
+Restore from a backup on any PC, and small steps around it.
+
+- **Restore from files.ir** - on a new PC, pick one of your folders on files.ir and restore
+  files from it; no existing job needed. The folder list shows only folders that really hold
+  a Pastoo backup.
+- **Carry on backing up** - after such a restore, give the folder the files are in now and
+  the job continues from there: the next backup sends only what changed, instead of
+  everything again.
+- **Tick all / Untick all / Invert** in the restore tree, with a count of what is shown and
+  chosen; they act on what the filter shows.
+- **One small download first** - restore and *Check the backup* try the download server with
+  a tiny request before starting, so an expired certificate or no network is one clear
+  message instead of a failed bundle halfway through.
+- **Less downloading** - `_backup.json` is read once per session instead of on every
+  browse, version view and restore.
+- The job's own skip rules are kept in `_backup.json`, so a job carried on from a restored
+  backup keeps them.
+
+## 1.2.0
+
+- Automatic backups per job (daily at a time, or every N hours).
+- A guard against mass deletion: an automatic backup stops for a look when it would delete
+  or change a large share of the files at once.
+- Persian interface (the window follows Windows, or set it in Settings).
+
+## 1.1.0
+
+- Incremental backups of folders to files.ir, in zip bundles.
+- Restore files or folders from the latest backup or an old version.
+- Check the backup: download bundles and compare every file's checksum.

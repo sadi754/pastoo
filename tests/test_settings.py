@@ -18,6 +18,17 @@ from pastoo.service import BackupService  # noqa: E402
 from pastoo.store import Store  # noqa: E402
 
 TEST_TARGET = "Pastoo/unit-test"
+
+
+def _can_write_the_run_key():
+    """Run key tests need HKCU write access; a sandboxed test run may not have it."""
+    import winreg
+    try:
+        with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, autostart._KEY, 0, winreg.KEY_SET_VALUE):
+            return True
+    except OSError:
+        return False
+
 # the job every test starts with: skips folders named .venv and *.mkv files
 TEST_JOB = {"id": "photos", "name": "Photos", "source": "", "remote_root": "Photos backup",
             "skip_dir_names": [".venv"], "skip_paths": [], "skip_files": ["*.mkv"]}
@@ -168,6 +179,8 @@ class AutoStart(unittest.TestCase):
     def setUp(self):
         self.saved = autostart.NAME
         autostart.NAME = "Pastoo unit test"
+        if not _can_write_the_run_key():
+            self.skipTest("this environment does not allow writing to HKCU (no Run key access)")
 
     def tearDown(self):
         autostart.set_enabled(False)
