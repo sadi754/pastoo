@@ -15,6 +15,10 @@ Restore from a backup on any PC, and small steps around it.
 - **One small download first** - restore and *Check the backup* try the download server with
   a tiny request before starting, so an expired certificate or no network is one clear
   message instead of a failed bundle halfway through.
+- **Faster restore and check** - up to four bundles download at the same time instead of one
+  after another (files.ir takes a few seconds per request).
+- `settings.json` is written again when Windows briefly locks it (a virus scanner or the
+  indexer), instead of the save failing for no reason.
 - **Less downloading** - `_backup.json` is read once per session instead of on every
   browse, version view and restore.
 - The job's own skip rules are kept in `_backup.json`, so a job carried on from a restored

@@ -4,6 +4,7 @@ Until it is first saved, the defaults below apply (and there are no jobs).
 """
 import json
 import os
+import time
 
 from . import paths
 
@@ -64,4 +65,11 @@ def save(data):
     tmp = file_path() + ".tmp"
     with open(tmp, "w", encoding="utf8") as f:
         json.dump(data, f, ensure_ascii=False, indent=1)
-    os.replace(tmp, file_path())
+    for wait in (0, 0.05, 0.15, 0.4, None):
+        try:
+            os.replace(tmp, file_path())
+            return
+        except PermissionError:     # Windows: a virus scanner or the indexer can hold the new file
+            if wait is None:
+                raise
+            time.sleep(wait)

@@ -4,6 +4,7 @@ import shutil
 import sys
 import tempfile
 import threading
+import time
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -152,6 +153,29 @@ class RestoreTest(Base):
         res = self.wait(self.service.start_verify("t"))
         self.assertEqual(res["status"], "failed")
         self.assertIn("no network", res["error"])
+
+    def test_bundles_are_downloaded_at_the_same_time(self):
+        self.backup()
+        real = self.dest.download
+        lock, active, most = threading.Lock(), [0], [0]
+
+        def download(entry_id):
+            with lock:
+                active[0] += 1
+                most[0] = max(most[0], active[0])
+            try:
+                time.sleep(0.05)                    # a slow request, as files.ir has
+                return real(entry_id)
+            finally:
+                with lock:
+                    active[0] -= 1
+        self.dest.download = download
+        try:
+            rels = [f[0] for f in self.service.browse("t")["files"]]
+            self.wait(self.service.start_restore("t", "latest", rels, self.out))
+        finally:
+            self.dest.download = real
+        self.assertGreater(most[0], 1)              # more than one bundle in flight at a time
 
     def test_restore_on_a_fresh_computer_reads_the_manifest(self):
         self.backup()
