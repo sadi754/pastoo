@@ -920,6 +920,7 @@ function loadRestore() {
   restore.picked.clear();
   restore.visible.clear();
   updatePickBar();
+  $("verify-after").hidden = true;
   $("restore-tree").replaceChildren(el("div", "loading", t("Loading ...")));
   send({ type: "browse", job });
 }
@@ -960,6 +961,7 @@ function chooseSource() {
   restore.picked.clear();
   restore.visible.clear();
   updatePickBar();
+  $("verify-after").hidden = true;
   if (restore.source === "latest") return setRestoreFiles(restore.browse.files);
   const id = Number(restore.source);
   if (restore.versions.has(id)) return setRestoreFiles(restore.versions.get(id));
@@ -1157,8 +1159,15 @@ function showTaskResult(done) {
   box.className = `result ${r.status === "ok" ? "ok" : r.status === "cancelled" ? "cancelled" : "failed"}`;
   box.textContent = text;
   box.hidden = false;
+  if (done.kind === "restore") $("verify-after").hidden = r.status !== "ok";   // offer the rest of the backup
   if (done.job === restore.job) send({ type: "browse", job: restore.job });   // last check, new versions
 }
+
+$("verify-after-go").onclick = () => {
+  $("verify-after").hidden = true;
+  $("verify-result").hidden = true;
+  send({ type: "verify", job: restore.job });
+};
 
 $("restore-job").onchange = () => loadRestore();
 $("restore-source").onchange = () => chooseSource();
@@ -1189,6 +1198,7 @@ $("restore-go").onclick = () => {
   if (overwrite && original && !confirm(t("Replace files in {folder} with their backed-up copies?\nChanges made to them since that backup will be lost.",
                                          { folder: restore.browse.source }))) return;
   $("restore-result").hidden = true;
+  $("verify-after").hidden = true;
   send({ type: "restore", job: restore.job, source: restore.source === "latest" ? "latest" : Number(restore.source),
          files: [...restore.picked], to, overwrite });
 };

@@ -18,6 +18,9 @@ Restore from a backup on any PC, and small steps around it.
   that it failed.
 - **Restores in the History** - each restore is listed with the backups: what came back, how
   many files were already there, into which folder, and whether it failed.
+- **Check the rest right after a restore** - a restored backup offers *Verify the backup
+  now*, and *Check the backup* works on a PC that never backed that job up (it reads
+  `_backup.json`).
 - **One small download first** - restore and *Check the backup* try the download server with
   a tiny request before starting, so an expired certificate or no network is one clear
   message instead of a failed bundle halfway through.

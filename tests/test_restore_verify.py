@@ -170,6 +170,16 @@ class RestoreTest(Base):
         self.assertEqual((run["kind"], run["status"]), ("restore", "failed"))
         self.assertIn("no network", self.service.run_detail("t", run["id"])["error"])
 
+    def test_check_the_backup_on_a_computer_that_never_backed_it_up(self):
+        self.backup()
+        fresh = self._fresh()
+        fresh.listeners.append(self.on_message)
+        self.done.clear()
+        job = fresh.add_restore_job("T backup")
+        self.assertIsNone(fresh.start_verify(job["id"]))     # the manifest, not a local database
+        res = self.wait()
+        self.assertEqual((res["status"], res["bundles"], res["files"]), ("ok", 3, 4))
+
     def test_root_info_for_the_restore_picker(self):
         self.backup()
         self.assertEqual(self.service.root_info("T backup"), {"files": 4, "size": 30 + 30 + 120 + 1})

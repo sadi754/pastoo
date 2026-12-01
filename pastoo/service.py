@@ -589,7 +589,7 @@ class BackupService:
     def _verify(self, job, sample):
         store = self.store_factory()
         try:
-            state = store.load(job)
+            state = self._restore_state(job)     # on a PC that never backed this job up: the manifest
             keys = sorted(state["units"])
             if sample:
                 keys = sorted(random.sample(keys, min(sample, len(keys))))
