@@ -32,6 +32,10 @@ Restore from a backup on any PC, and small steps around it.
 - **A big file's restore carries on** - a file that goes up in parts (.parts) keeps the parts
   an interrupted restore already downloaded, and a leftover that does not check out is
   downloaded again.
+- **Old versions kept to plan, even for a job that stopped changing** - retention is now
+  enforced on the next run too (even when nothing changed, or after lowering keep_versions /
+  keep_days), and empty `_versions` folders left behind by an interrupted backup are cleaned
+  up. The Dashboard already shows how many old versions there are and how much space they take.
 - **One small download first** - restore and *Check the backup* try the download server with
   a tiny request before starting, so an expired certificate or no network is one clear
   message instead of a failed bundle halfway through.

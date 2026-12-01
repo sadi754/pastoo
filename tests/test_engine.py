@@ -276,6 +276,36 @@ class Retention(Base):
             self.change_a(n, days=0.1 * n)
         self.assertEqual(len(self.versions_of_a()), 8)
 
+    def test_versions_stay_bounded_over_months(self):
+        self.run_backup()
+        for n in range(1, 46):                  # a change a day for 45 days
+            self.change_a(n % 8 + 1, days=n)
+        state = self.store.load(self.job)
+        # the 5 newest, plus everything younger than keep_days (30): no more, month after month
+        self.assertLessEqual(len(state["versions"]), 32)
+        self.assertGreater(len(state["versions"]), 5)
+        self.assertLessEqual(len(self.versions_of_a()), 32)
+
+    def test_empty_version_folders_are_cleaned_up(self):
+        self.run_backup()
+        self.change_a(1, days=1)
+        state = self.store.load(self.job)
+        ghost = self.dest.make_folder("1999-01-01_0000", state["folders"]["_versions"])
+        state["folders"]["_versions/1999-01-01_0000"] = ghost
+        self.store.save(self.job, state)
+        self.change_a(2, days=2)                # a change, so prune (and the sweep) runs
+        self.assertNotIn(ghost, self.dest.items)
+        self.assertNotIn("_versions/1999-01-01_0000", self.store.load(self.job)["folders"])
+
+    def test_a_version_folder_holding_something_is_left_alone(self):
+        self.run_backup()
+        self.change_a(1, days=1)
+        state = self.store.load(self.job)
+        ghost = self.dest.make_folder("1999-01-01_0000", state["folders"]["_versions"])
+        self.dest.upload("a.zip", b"an old bundle", ghost)
+        self.change_a(2, days=2)
+        self.assertIn(ghost, self.dest.items)   # Pastoo has no record of it: not ours to delete
+
 
 class Restore(Base):
     def setUp(self):

@@ -60,6 +60,28 @@ class ServiceTest(unittest.TestCase):
         self.service.wait_idle(5)
         return self.result
 
+    def test_retention_runs_even_when_nothing_changed(self):
+        self.backup()
+        top = os.path.join(self.src, "top.txt")
+        for n in range(1, 7):                   # six replaced bundles, so six old versions
+            with open(top, "w") as f:
+                f.write(str(n) * 5)
+            self.assertEqual(self.backup()["status"], "ok")
+        store = Store(os.path.join(self.tmp, "state.db"))
+        store.db.execute("UPDATE versions SET created = ?", (time.time() - 40 * 86400,))
+        store.db.commit()
+        old = [v["id"] for v in store.load(self.job)["versions"]]
+        store.close()
+        self.assertEqual(len(old), 6)
+        self.assertEqual(self.backup()["status"], "nothing")   # no changes at all
+        store = Store(os.path.join(self.tmp, "state.db"))
+        left = [v["id"] for v in store.load(self.job)["versions"]]
+        store.close()
+        self.assertEqual(len(left), 5)                            # beyond the newest 5 and older than 30 days
+        gone = set(old) - set(left)
+        self.assertTrue(gone)                                     # one is gone from files.ir too
+        self.assertFalse(gone & set(self.dest.items))
+
     def test_backup_records_history_and_status(self):
         self.assertEqual(self.backup()["status"], "ok")
         s = self.service.status(self.job)

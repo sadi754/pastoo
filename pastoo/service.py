@@ -319,7 +319,10 @@ class BackupService:
         fields = {"new": len(sc.new), "changed": len(sc.changed), "deleted": len(sc.gone)}
         details = runner.changes(state, sc)
         if not runner.needs_run(state, sc):
-            if runner.remember(state, sc):
+            pruned = runner.due_prune(job, state)   # nothing changed, but old versions are past their time
+            if pruned:
+                runner.prune(job, state, self.destination_factory(), time.time(), self._emit)
+            if pruned or runner.remember(state, sc):
                 store.save(job, state)
             self._line("== nothing changed")
             if not auto:

@@ -189,9 +189,8 @@ def remember(state, sc):
     return True
 
 
-def prune(job, state, dest, now, emit):
-    """Delete replaced bundles that are both older than keep_days and not one
-    of the keep_versions newest of their bundle; then their empty run folders."""
+def _doomed(job, state, now):
+    """The replaced bundles prune() would delete now."""
     by_key = {}
     for v in state["versions"]:
         by_key.setdefault(v["key"], []).append(v)
@@ -199,6 +198,19 @@ def prune(job, state, dest, now, emit):
     for versions in by_key.values():
         versions.sort(key=lambda v: v["created"], reverse=True)
         doomed += [v for v in versions[job.keep_versions:] if now - v["created"] > job.keep_days * 86400]
+    return doomed
+
+
+def due_prune(job, state, now=None):
+    """Old versions to delete even when nothing changed - so retention keeps up for a job
+    that stopped changing (or whose keep_versions / keep_days were lowered)."""
+    return bool(_doomed(job, state, now or time.time()))
+
+
+def prune(job, state, dest, now, emit):
+    """Delete replaced bundles that are both older than keep_days and not one
+    of the keep_versions newest of their bundle; then their empty run folders."""
+    doomed = _doomed(job, state, now)
     for v in doomed:
         try:
             dest.delete(v["id"])
@@ -220,6 +232,39 @@ def prune(job, state, dest, now, emit):
     if doomed:
         emit("pruned", f"   {len(doomed)} old versions deleted (older than {job.keep_days} days, "
                        f"beyond the {job.keep_versions} newest)", count=len(doomed))
+    _sweep_versions(job, state, dest, emit)
+
+
+def _sweep_versions(job, state, dest, emit):
+    """Delete the empty _versions/<run> folders no version points at any more - a run that
+    stopped between moving a bundle in and saving that leaves one behind. A folder that
+    still holds something Pastoo has no record of is left alone: it is not ours to delete."""
+    root = job.versions_dir
+    if root not in state["folders"]:
+        return
+    live = {v["stamp"] for v in state["versions"]}
+    try:
+        folders = [e for e in dest.entries(state["folders"][root]) if e["type"] == "folder"]
+    except RemoteError as e:
+        emit("warn", f"    {root} not tidied up: {e}")
+        return
+    removed = 0
+    for entry in folders:
+        rel = join(root, entry["name"])
+        if entry["name"] in live:
+            continue
+        try:
+            if dest.entries(int(entry["id"])):
+                continue                    # holds older bundles whose record is gone: left for a look
+            dest.delete(int(entry["id"]))
+        except RemoteError as e:
+            emit("warn", f"    {rel} not deleted: {e}")
+            continue
+        removed += 1
+        for old in [r for r in state["folders"] if r == rel or r.startswith(rel + "/")]:
+            del state["folders"][old]
+    if removed:
+        emit("warn", f"   {removed} empty {root} fold{'er' if removed == 1 else 'ers'} deleted")
 
 
 def upload(job, state, sc, dest, save, emit, jobs=JOBS, cancel=None, clock=time.time):
