@@ -256,8 +256,8 @@ function card(job) {
   return c;
 }
 
-// the History and Restore pickers: History lists backup jobs, Restore lists all (a folder picked
-// from files.ir to restore from shows there too).
+// the History and Restore pickers: both list every job - a folder picked from files.ir to
+// restore from has restores in the History too (and no dashboard card).
 function syncJobSelects(jobs) {
   const pick = (select, list) => {
     const ids = new Set(list.map((j) => j.id));
@@ -268,7 +268,7 @@ function syncJobSelects(jobs) {
       else o.textContent = j.name;
     }
   };
-  pick($("history-job"), jobs.filter((j) => !j.restore_only));
+  pick($("history-job"), jobs);
   pick($("restore-job"), jobs);
 }
 
@@ -312,7 +312,7 @@ function health(job) {
 function runRow(r, columns) {
   const tr = document.createElement("tr");
   const all = {
-    when: when(r.started), result: statusText(r.status), new: r.new == null ? "" : num(r.new),
+    when: when(r.started), result: runStatus(r), new: r.new == null ? "" : num(r.new),
     changed: r.changed == null ? "" : num(r.changed), deleted: r.deleted == null ? "" : num(r.deleted),
     bundles: r.bundles == null ? "" : num(r.bundles), sent: r.sent ? size(r.sent) : "",
   };
@@ -324,6 +324,26 @@ function runRow(r, columns) {
     }
     tr.append(td);
   }
+  return tr;
+}
+
+// "Restored" for a restore run, the backup statuses otherwise
+function runStatus(r) {
+  if (r.kind !== "restore") return statusText(r.status);
+  return r.status === "ok" ? t("Restored") : r.status === "failed" ? t("Restore failed") : statusText(r.status);
+}
+
+// a restore in the History list: what went back, in one cell where a backup's counts go
+function restoreRow(r) {
+  const tr = document.createElement("tr");
+  const result = el("td", `status-${r.status}`, runStatus(r));
+  if (r.error) result.title = tMsg(r.error);
+  const what = [t("{files} back", { files: plural(r.new || 0, "file") })];
+  if (r.changed) what.push(t("{n} already there", { n: r.changed }));
+  if (r.deleted) what.push(t("{n} failed the check", { n: r.deleted }));
+  const summary = el("td", "muted", what.join(" · "));
+  summary.colSpan = 4;
+  tr.append(el("td", "", when(r.started)), result, summary);
   return tr;
 }
 
@@ -435,7 +455,7 @@ function loadHistory(before) {
   if (!before) {
     history = { job, runs: [], selected: null };
     $("history-rows").replaceChildren();
-    $("history-detail").replaceChildren(el("div", "muted empty", t("Choose a run to see what it backed up.")));
+    $("history-detail").replaceChildren(el("div", "muted empty", t("Choose a run to see what it did.")));
   }
   send({ type: "history", job, before });
 }
@@ -444,7 +464,7 @@ function showHistory(m) {
   if (m.job !== history.job) return;
   history.runs = m.append ? history.runs.concat(m.runs) : m.runs;
   $("history-rows").replaceChildren(...history.runs.map((r) => {
-    const tr = runRow(r, ["when", "result", "new", "changed", "deleted", "sent"]);
+    const tr = r.kind === "restore" ? restoreRow(r) : runRow(r, ["when", "result", "new", "changed", "deleted", "sent"]);
     tr.classList.toggle("selected", r.id === history.selected);
     tr.onclick = () => {
       history.selected = r.id;
@@ -456,7 +476,7 @@ function showHistory(m) {
     return tr;
   }));
   $("history-more").hidden = !m.more;
-  if (!history.runs.length) $("history-detail").replaceChildren(el("div", "muted empty", t("No backups yet.")));
+  if (!history.runs.length) $("history-detail").replaceChildren(el("div", "muted empty", t("Nothing here yet.")));
 }
 
 function showRunDetail(m) {
@@ -464,6 +484,7 @@ function showRunDetail(m) {
   if (m.job !== history.job || r.id !== history.selected) return;
   const box = $("history-detail");
   box.replaceChildren();
+  if (r.kind === "restore") return showRestoreDetail(r, box);
   box.append(el("div", "detail-title", `${when(r.started)} · ${statusText(r.status)}`));
   const facts = [];
   if (r.finished) facts.push(t("took {s} s", { s: Math.max(1, Math.round(r.finished - r.started)) }));
@@ -477,6 +498,23 @@ function showRunDetail(m) {
   if (r.changes) renderChanges(body, r.changes, { forPreview: false });
   else if (r.report_text) body.append(el("pre", "report-text", r.report_text));
   else body.append(el("div", "muted", t(r.status === "nothing" ? "Nothing had changed." : "No details were kept for this run.")));
+}
+
+// a restore run: what came back, from where, into which folder
+function showRestoreDetail(r, box) {
+  box.append(el("div", "detail-title", `${when(r.started)} · ${runStatus(r)}`));
+  const facts = [];
+  if (r.finished) facts.push(t("took {s} s", { s: Math.max(1, Math.round(r.finished - r.started)) }));
+  if (r.new != null) facts.push(t("{files} back", { files: plural(r.new, "file") }));
+  if (r.changed) facts.push(t("{n} already there", { n: r.changed }));
+  if (r.deleted) facts.push(t("{n} failed the check", { n: r.deleted }));
+  const c = r.changes || {};
+  if (c.to) facts.push(t("into {to}", { to: c.to }));
+  if (c.source === "latest") facts.push(t("from the latest backup"));
+  else if (c.source != null) facts.push(t("from an old version"));
+  box.append(el("div", "muted", facts.join(" · ")));
+  if (r.error) box.append(el("div", "callout", tMsg(r.error)));
+  else if (r.deleted) box.append(el("div", "callout", t("Some files did not pass the check and were not written.")));
 }
 
 $("history-job").onchange = () => loadHistory();

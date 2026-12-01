@@ -223,6 +223,9 @@ class ChangeList(Base):
         db.close()
         store = Store(path)
         self.assertIsNone(store.run(self.job, 1)["changes"])
+        self.assertIsNone(store.runs(self.job)[0]["kind"])        # from before restores were kept
+        store.finish_run(store.start_run(self.job, "restore"), "ok", new=2)
+        self.assertEqual(store.runs(self.job)[0]["kind"], "restore")
         store.close()
 
 

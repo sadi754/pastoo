@@ -546,32 +546,45 @@ class BackupService:
     def _restore(self, job, source, rels, to, overwrite):
         if not os.path.isabs(to):
             raise ValueError(f"not a full folder path: {to}")
-        self._download_preflight(self._restore_state(job))
-        if source == "latest":
-            state = self._restore_state(job)
-            unknown = [r for r in rels if r not in state["files"]]
-            if unknown:
-                raise ValueError(f"not in the backup: {unknown[0]}")
-            by_unit = restore_mod.plan(state, rels)
-            self._task_line(f"== restore {len(rels)} files from the latest backup ({len(by_unit)} bundles) into {to}",
-                            total=len(by_unit))
-            res = restore_mod.restore(job, state, self.destination_factory(), rels, to, overwrite=overwrite,
-                                      emit=self._task_emit)
-        else:
-            self._task_line(f"== restore {len(rels)} files from an old version into {to}", total=1)
-            state, version, data = self._version(job, int(source))
-            known = {f[0] for f in restore_mod.version_files(state, version, data)}
-            unknown = [r for r in rels if r not in known]
-            if unknown:
-                raise ValueError(f"not in that version: {unknown[0]}")
-            res = restore_mod.restore_version(state, version, data, rels, to, overwrite=overwrite,
-                                              emit=self._task_emit)
-            self._task_line(f"[1/1] {version['stamp']}/{version['key']}", i=1)
-        self._task_line(f"== done: {res['written']} files written"
-                        + (f", {len(res['skipped'])} already there (skipped)" if res["skipped"] else "")
-                        + (f", {len(res['bad'])} FAILED THE CHECK" if res["bad"] else ""))
-        return {"status": "failed" if res["bad"] else "ok", "written": res["written"], "to": to,
-                "skipped": res["skipped"][:200], "skipped_count": len(res["skipped"]), "bad": res["bad"][:200]}
+        store = self.store_factory()
+        run_id = store.start_run(job, "restore")
+        status = "failed"
+        fields = {"changes": {"to": to, "source": "latest" if source == "latest" else int(source)}}
+        try:
+            self._download_preflight(self._restore_state(job))
+            if source == "latest":
+                state = self._restore_state(job)
+                unknown = [r for r in rels if r not in state["files"]]
+                if unknown:
+                    raise ValueError(f"not in the backup: {unknown[0]}")
+                by_unit = restore_mod.plan(state, rels)
+                self._task_line(f"== restore {len(rels)} files from the latest backup ({len(by_unit)} bundles) into {to}",
+                                total=len(by_unit))
+                res = restore_mod.restore(job, state, self.destination_factory(), rels, to, overwrite=overwrite,
+                                          emit=self._task_emit)
+            else:
+                self._task_line(f"== restore {len(rels)} files from an old version into {to}", total=1)
+                state, version, data = self._version(job, int(source))
+                known = {f[0] for f in restore_mod.version_files(state, version, data)}
+                unknown = [r for r in rels if r not in known]
+                if unknown:
+                    raise ValueError(f"not in that version: {unknown[0]}")
+                res = restore_mod.restore_version(state, version, data, rels, to, overwrite=overwrite,
+                                                  emit=self._task_emit)
+                self._task_line(f"[1/1] {version['stamp']}/{version['key']}", i=1)
+            self._task_line(f"== done: {res['written']} files written"
+                            + (f", {len(res['skipped'])} already there (skipped)" if res["skipped"] else "")
+                            + (f", {len(res['bad'])} FAILED THE CHECK" if res["bad"] else ""))
+            status = "failed" if res["bad"] else "ok"
+            fields.update(new=res["written"], changed=len(res["skipped"]), deleted=len(res["bad"]))
+            return {"status": status, "written": res["written"], "to": to,
+                    "skipped": res["skipped"][:200], "skipped_count": len(res["skipped"]), "bad": res["bad"][:200]}
+        except Exception as e:                  # also in the History: a restore that could not start
+            fields["error"] = str(e)
+            raise
+        finally:
+            store.finish_run(run_id, status, **fields)
+            store.close()
 
     def _verify(self, job, sample):
         store = self.store_factory()

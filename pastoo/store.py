@@ -34,9 +34,9 @@ CREATE TABLE IF NOT EXISTS checks (id INTEGER PRIMARY KEY AUTOINCREMENT, job_id 
                                    bundles INTEGER, files INTEGER, bad INTEGER, problems TEXT);
 CREATE TABLE IF NOT EXISTS runs (id INTEGER PRIMARY KEY AUTOINCREMENT, job_id TEXT, started REAL, finished REAL,
                                  status TEXT, new INTEGER, changed INTEGER, deleted INTEGER, bundles INTEGER,
-                                 sent INTEGER, report TEXT, error TEXT, changes TEXT);
+                                 sent INTEGER, report TEXT, error TEXT, changes TEXT, kind TEXT);
 """
-RUN_COLUMNS = "id, job_id, started, finished, status, new, changed, deleted, bundles, sent, report, error"
+RUN_COLUMNS = "id, job_id, started, finished, status, new, changed, deleted, bundles, sent, report, error, kind"
 
 
 def empty():
@@ -51,18 +51,19 @@ class Store:
         self.db = sqlite3.connect(self.path)
         self.db.executescript(SCHEMA)
         version = self.db.execute("PRAGMA user_version").fetchone()[0]
-        if version < 5:
+        if version < 6:
             # 2: what each run found (lists of files), for the History page
             # 3: the folder and kind (zip or not) of each old version, for restoring from it
             # 4: files uploaded in parts (bigger than files.ir takes in one piece)
             # 5: each file's change-journal number and when it was read (changes the date hides)
+            # 6: whether a run was a backup or a restore (the History page shows both)
             for table, column, kind in (("runs", "changes", "TEXT"), ("versions", "dir", "TEXT"),
                                         ("versions", "zip", "INTEGER"), ("units", "parts", "INTEGER"),
                                         ("versions", "parts", "INTEGER"), ("files", "usn", "INTEGER"),
-                                        ("files", "read", "REAL")):
+                                        ("files", "read", "REAL"), ("runs", "kind", "TEXT")):
                 if column not in [c[1] for c in self.db.execute(f"PRAGMA table_info({table})")]:
                     self.db.execute(f"ALTER TABLE {table} ADD COLUMN {column} {kind}")
-            self.db.execute("PRAGMA user_version = 5")
+            self.db.execute("PRAGMA user_version = 6")
         self._saved_files = {}      # job id -> the files dict last written (rewritten only when replaced)
 
     def close(self):
@@ -145,10 +146,10 @@ class Store:
 
     # ---- history ----
 
-    def start_run(self, job):
+    def start_run(self, job, kind="backup"):
         with self.db:
-            return self.db.execute("INSERT INTO runs (job_id, started, status) VALUES (?, ?, 'running')",
-                                   (job.id, time.time())).lastrowid
+            return self.db.execute("INSERT INTO runs (job_id, started, status, kind) VALUES (?, ?, 'running', ?)",
+                                   (job.id, time.time(), kind)).lastrowid
 
     def finish_run(self, run_id, status, changes=None, **fields):
         """changes: {"new": [...], "changed": [...], "deleted": [...], "bundles": [...]} - kept for the History page."""

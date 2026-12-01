@@ -154,6 +154,22 @@ class RestoreTest(Base):
         self.assertEqual(res["status"], "failed")
         self.assertIn("no network", res["error"])
 
+    def test_a_restore_shows_in_the_history(self):
+        self.backup()
+        self.wait(self.service.start_restore("t", "latest", ["a/one.txt", "top.txt"], self.out))
+        run = self.service.history("t")[0]
+        self.assertEqual((run["kind"], run["status"], run["new"]), ("restore", "ok", 2))
+        detail = self.service.run_detail("t", run["id"])
+        self.assertEqual(detail["changes"], {"to": self.out, "source": "latest"})
+
+    def test_a_restore_that_could_not_start_is_recorded_too(self):
+        self.backup()
+        self.dest.fail_download_check = "the download server: no network"
+        self.wait(self.service.start_restore("t", "latest", ["top.txt"], self.out))
+        run = self.service.history("t")[0]
+        self.assertEqual((run["kind"], run["status"]), ("restore", "failed"))
+        self.assertIn("no network", self.service.run_detail("t", run["id"])["error"])
+
     def test_root_info_for_the_restore_picker(self):
         self.backup()
         self.assertEqual(self.service.root_info("T backup"), {"files": 4, "size": 30 + 30 + 120 + 1})

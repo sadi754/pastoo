@@ -16,6 +16,8 @@ Restore from a backup on any PC, and small steps around it.
   how big its latest backup is (read for the chosen folder only).
 - **A tray notification when a restore finishes** - how many files went back and where, or
   that it failed.
+- **Restores in the History** - each restore is listed with the backups: what came back, how
+  many files were already there, into which folder, and whether it failed.
 - **One small download first** - restore and *Check the backup* try the download server with
   a tiny request before starting, so an expired certificate or no network is one clear
   message instead of a failed bundle halfway through.
