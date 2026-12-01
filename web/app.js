@@ -1094,19 +1094,20 @@ function renderTask() {
 function showTaskResult(done) {
   const r = done.result;
   const box = $(`${done.kind}-result`);
+  const why = r.error ? tMsg(friendlyError(r.error)) : "";     // "the download server has an expired certificate" and the like
   let text;
   if (done.kind === "restore") {
     text = r.status === "ok" || r.written !== undefined
-      ? t("Restored {files} into {to}.", { files: plural(r.written || 0, "file"), to: r.to }) : t("The restore failed: {error}", { error: tMsg(r.error) });
+      ? t("Restored {files} into {to}.", { files: plural(r.written || 0, "file"), to: r.to }) : t("The restore failed: {error}", { error: why });
     if (r.status === "ok" && r.to) $("adopt-folder").value = r.to;    // the folder to carry on backing up
     if (r.skipped_count) text += t(" {n} files were already there and skipped - tick \"Replace\" to overwrite.", { n: r.skipped_count });
     if (r.bad && r.bad.length) text += t(" {files} FAILED the check and were not written: {which}", { files: plural(r.bad.length, "file"), which: r.bad.slice(0, 5).join(", ") });
-    if (r.error && r.written !== undefined) text += ` ${tMsg(r.error)}`;
+    if (r.error && r.written !== undefined) text += ` ${why}`;
   } else {
     text = r.status === "ok" ? t("All {files} in {bundles} are fine.", { files: plural(r.files, "file"), bundles: plural(r.bundles, "bundle") })
       : r.status === "cancelled" ? t("Stopped.")
       : r.problems ? t("{problems}: ", { problems: plural(r.problems.length, "problem") }) + r.problems.slice(0, 5).map((p) => `${p[0]} ${p[1]} (${p[2]})`).join("; ")
-      : t("The check failed: {error}", { error: tMsg(r.error) });
+      : t("The check failed: {error}", { error: why });
   }
   box.className = `result ${r.status === "ok" ? "ok" : r.status === "cancelled" ? "cancelled" : "failed"}`;
   box.textContent = text;

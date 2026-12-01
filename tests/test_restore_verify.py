@@ -131,6 +131,28 @@ class RestoreTest(Base):
         res = self.wait(self.service.start_restore("t", "latest", ["top.txt"], "relative\\path"))
         self.assertIn("not a full folder path", res["error"])
 
+    def test_a_bad_download_server_is_reported_before_any_bundle(self):
+        self.backup()
+        downloads = []
+        real = self.dest.download
+        self.dest.download = lambda eid: downloads.append(eid) or real(eid)
+        self.dest.fail_download_check = "the download server: [SSL: CERTIFICATE_VERIFY_FAILED] certificate has expired"
+        try:
+            res = self.wait(self.service.start_restore("t", "latest", ["top.txt"], self.out))
+        finally:
+            self.dest.download = real
+        self.assertEqual(res["status"], "failed")
+        self.assertIn("CERTIFICATE_VERIFY_FAILED", res["error"])
+        self.assertEqual(downloads, [])                     # nothing was downloaded
+        self.assertFalse(os.path.exists(os.path.join(self.out, "top.txt")))
+
+    def test_verify_also_tries_the_download_server_first(self):
+        self.backup()
+        self.dest.fail_download_check = "the download server: no network"
+        res = self.wait(self.service.start_verify("t"))
+        self.assertEqual(res["status"], "failed")
+        self.assertIn("no network", res["error"])
+
     def test_restore_on_a_fresh_computer_reads_the_manifest(self):
         self.backup()
         # a new computer: nothing in its local database, but the same destination

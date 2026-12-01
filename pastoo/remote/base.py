@@ -34,6 +34,11 @@ class Destination:
     def download(self, entry_id):
         raise NotImplementedError
 
+    def check_download(self, entry_id):
+        """A small request that proves that entry can be fetched - so a restore finds a bad
+        certificate or no network before it starts, not halfway through. Nothing to check here."""
+        return None
+
     def move(self, entry_id, folder_id):
         """Same entry (same id) into another folder."""
         raise NotImplementedError

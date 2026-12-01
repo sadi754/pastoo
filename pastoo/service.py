@@ -520,9 +520,20 @@ class BackupService:
     def _task_emit(self, kind, msg, **data):
         self._task_line(msg, **({"i": self.task["i"] + 1} if kind == "bundle" else {}))
 
+    def _download_preflight(self, state):
+        """One small download before a restore or check: a bad certificate, no network or a
+        refused download server is one clear message at the start instead of a lost bundle."""
+        entry = next((u["id"] for u in state["units"].values()
+                      if isinstance(u.get("id"), int) and not u.get("parts")), None) or state["manifest_id"]
+        if not entry:
+            return
+        self._task_line("== trying the download server with one small request ...")
+        self.destination_factory().check_download(entry)
+
     def _restore(self, job, source, rels, to, overwrite):
         if not os.path.isabs(to):
             raise ValueError(f"not a full folder path: {to}")
+        self._download_preflight(self._restore_state(job))
         if source == "latest":
             state = self._restore_state(job)
             unknown = [r for r in rels if r not in state["files"]]
@@ -557,6 +568,7 @@ class BackupService:
             if sample:
                 keys = sorted(random.sample(keys, min(sample, len(keys))))
             size = sum(state["units"][k]["size"] for k in keys)
+            self._download_preflight(state)
             self._task_line(f"== checking {len(keys)} of {len(state['units'])} bundles ({size / 1048576:.1f} MB)",
                             total=len(keys))
             res = verify(state, self.destination_factory(), keys, emit=self._task_emit, cancel=self._cancel)

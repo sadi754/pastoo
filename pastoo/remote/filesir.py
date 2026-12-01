@@ -105,6 +105,19 @@ class FilesIr(Destination):
     def download(self, entry_id):
         return self.call("GET", f"/file-entries/{entry_id}", raw=True)[1]
 
+    def check_download(self, entry_id):
+        """One byte through the same redirect the bundles come back through: a bad certificate
+        or no network shows up now rather than at the first bundle."""
+        req = urllib.request.Request(f"{API}/file-entries/{entry_id}",
+                                     headers={"Authorization": "Bearer " + self.key})
+        try:
+            with urllib.request.urlopen(req, timeout=60) as r:
+                r.read(1)
+        except urllib.error.HTTPError as e:
+            raise RemoteError(f"the download server: HTTP {e.code}") from None
+        except (urllib.error.URLError, TimeoutError, ConnectionError) as e:
+            raise RemoteError(f"the download server: {e}") from None
+
     def usage(self):
         _, j = self.call("GET", "/user/space-usage")
         return {"used": int(j["used"]), "total": int(j["available"])}

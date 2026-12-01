@@ -14,6 +14,7 @@ class FakeDestination(Destination):
         self.calls = []             # ("upload", name) ... in order
         self.fail_names = set()     # uploads of these names raise RemoteError
         self.fail_after = None      # raise on every upload after this many more
+        self.fail_download_check = None     # message for check_download to raise
         self._ids = itertools.count(1000)
         self._lock = threading.Lock()
 
@@ -57,6 +58,10 @@ class FakeDestination(Destination):
 
     def download(self, entry_id):
         return self.items[entry_id]["data"]
+
+    def check_download(self, entry_id):
+        if self.fail_download_check:
+            raise RemoteError(self.fail_download_check)
 
     def move(self, entry_id, folder_id):
         self.calls.append(("move", entry_id))
