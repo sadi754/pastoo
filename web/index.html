@@ -100,6 +100,15 @@
           <pre class="log"></pre>
         </div>
         <div class="result" id="restore-result" hidden></div>
+        <div class="adopt" id="adopt-block" hidden>
+          <p class="muted">This backup came from another computer. Choose the folder its files are in now - the next
+            backup then carries on from here and sends only what changed.</p>
+          <div class="folder-row flat">
+            <input class="text" id="adopt-folder" placeholder="e.g. D:\Restored" spellcheck="false">
+            <button class="btn" id="adopt-browse">Browse ...</button>
+          </div>
+          <button class="btn small" id="adopt-go">Back up this folder from now on</button>
+        </div>
       </aside>
     </div>
   </section>

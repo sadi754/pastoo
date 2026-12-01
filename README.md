@@ -91,6 +91,8 @@ protected your PC": **More info → Run anyway**.
 - **History** - every backup, and which files each one added, changed or deleted.
 - **Restore** - from the latest backup or an old version. Files that are already there are
   skipped unless you tick *Replace*. **Check the backup** verifies 5 random bundles or all.
+  A folder picked from files.ir can then become a backup job of its own: give the folder the
+  files are in now and the next backup carries on from the same point, sending only changes.
 - **Settings** - jobs and skip rules, bundle size, how long old versions stay, automatic
   backups, the plan's limits (read from files.ir or set by hand), *Start with Windows*, the
   reminder, the language.

@@ -174,6 +174,63 @@ class RestoreTest(Base):
         fresh.wait_idle(10)
         self.assertEqual(self.read("a/one.txt"), "1" * 30)     # restored from before the change
 
+    def _fresh(self, name="fresh"):
+        return BackupService(
+            store_factory=lambda: Store(os.path.join(self.tmp, f"{name}.db")),
+            destination_factory=lambda: self.dest,
+            lock_factory=lambda: RunLock(os.path.join(self.tmp, f"{name}.lock")))
+
+    def test_the_manifest_is_read_once_per_session(self):
+        self.backup()
+        fresh = self._fresh()
+        downloads = []
+        real = self.dest.download
+        self.dest.download = lambda eid: downloads.append(eid) or real(eid)
+        try:
+            first = fresh.browse("t")
+            second = fresh.browse("t")
+        finally:
+            self.dest.download = real
+        self.assertEqual(first["files"], second["files"])
+        self.assertEqual(len(downloads), 1)            # the state, not the bundles
+
+    def test_a_new_backup_is_not_served_from_the_cache(self):
+        self.backup()
+        fresh = self._fresh()
+        self.assertNotIn("new.txt", [f[0] for f in fresh.browse("t")["files"]])
+        self.write("new.txt", "n")
+        self.backup()
+        self.assertIn("new.txt", [f[0] for f in fresh.browse("t")["files"]])
+
+    def test_after_a_restore_the_job_carries_on_backing_up(self):
+        self.backup()
+        fresh = self._fresh()
+        fresh.listeners.append(self.on_message)
+        job = fresh.add_restore_job("T backup")
+        rels = [f[0] for f in fresh.browse(job["id"])["files"]]
+        self.wait(fresh.start_restore(job["id"], "latest", rels, self.out))
+        self.assertEqual(self.read("a/one.txt"), "1" * 30)
+        adopted = fresh.adopt_restore_job(job["id"], self.out)
+        self.assertFalse(adopted["restore_only"])
+        self.assertEqual(adopted["source"], os.path.normpath(self.out))
+        self.assertEqual(adopted["remote_root"], "T backup")
+        self.dest.calls.clear()
+        self.done.clear()
+        self.assertTrue(fresh.start(job["id"]))
+        self.assertEqual(self.wait()["status"], "nothing")      # same files, same folders: nothing to send
+        self.assertEqual(self.dest.uploads(), [])
+        with self.assertRaises(ValueError):
+            fresh.adopt_restore_job(job["id"], self.out)        # it backs up a folder now
+
+    def test_adopting_needs_a_restore_job_and_a_folder_that_exists(self):
+        self.backup()
+        fresh = self._fresh()
+        job = fresh.add_restore_job("T backup")
+        with self.assertRaises(ValueError):
+            fresh.adopt_restore_job(job["id"], os.path.join(self.tmp, "nope"))
+        with self.assertRaises(ValueError):
+            fresh.adopt_restore_job(job["id"], os.path.join(self.tmp, "backup.log"))     # a file, not a folder
+
 
 class VerifyTest(Base):
     def test_all_good_and_recorded(self):

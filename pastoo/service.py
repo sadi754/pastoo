@@ -82,6 +82,7 @@ class BackupService:
         self._cancel = threading.Event()
         self._busy = threading.Lock()   # one backup / restore / verify at a time (in this app)
         self._versions = collections.OrderedDict()     # version id -> downloaded bytes (a few, for browsing)
+        self._manifest_cache = {}   # job id -> (manifest id, state), so browse and restore read it once
 
     # ---- status ----
 
@@ -376,7 +377,62 @@ class BackupService:
             store.close()
         if state["files"]:
             return state
-        return manifest.fetch(job, self.destination_factory()) or state
+        return manifest.fetch(job, self.destination_factory(), cache=self._manifest_cache) or state
+
+    def adopt_restore_job(self, job_id, source):
+        """After a restore on another PC: make the folder the files now live in this job's folder
+        to back up. The rules and the file list come from _backup.json, so the next backup sends
+        only what changed instead of uploading everything again."""
+        if self.run or self.task:
+            raise ValueError("wait until the backup / restore / check has finished")
+        try:
+            job = jobs_mod.get(job_id)
+        except KeyError:
+            raise ValueError("that job is gone") from None
+        if not job.restore_only:
+            raise ValueError("this job backs up a folder already")
+        folder = os.path.normpath((source or "").strip())
+        if not os.path.isabs(folder) or not os.path.isdir(folder):
+            raise ValueError(f"no such folder: {folder}")
+        dest = self.destination_factory()
+        state, info = manifest.read(job, dest, cache=self._manifest_cache)
+        if not state or not state["files"]:
+            raise ValueError(f"there is no {job.manifest_name} on {dest.label} to carry on from")
+        info = info or {}
+
+        def strings(key):
+            v = info.get(key)
+            return tuple(s.strip() for s in v if isinstance(s, str) and s.strip())[:500] if isinstance(v, list) else ()
+
+        def number(key, default, low, high):
+            v = info.get(key, default)
+            return v if isinstance(v, (int, float)) and not isinstance(v, bool) and low <= v <= high else default
+
+        data = settings_mod.load()
+        i = next((i for i, j in enumerate(data["jobs"]) if j["id"] == job.id), None)
+        if i is None:
+            raise ValueError("that job is gone")
+        name = info.get("name")
+        new = jobs_mod.Job(
+            id=job.id,
+            name=(name.strip()[:60] if isinstance(name, str) and name.strip() else job.name),
+            source=folder, remote_root=job.remote_root,
+            skip_dir_names=strings("skip_dir_names"), skip_paths=strings("skip_paths"),
+            skip_files=strings("skip_files"),
+            bundle_limit=number("bundle_limit", job.bundle_limit, 1, 45 << 20),
+            big_file=number("big_file", job.big_file, 1, 45 << 20),
+            keep_versions=number("keep_versions", job.keep_versions, 1, 100),
+            keep_days=number("keep_days", job.keep_days, 0, 3650))
+        data["jobs"][i] = new.to_dict()
+        settings_mod.save(data)
+        jobs_mod.reload()
+        store = self.store_factory()
+        try:
+            store.save(new, state)          # what is on files.ir now, so the scan finds only changes
+        finally:
+            store.close()
+        self.pending.pop(job.id, None)
+        return new.to_dict()
 
     def browse(self, job_id):
         """What the Restore page shows: every file of the latest backup and the old versions."""

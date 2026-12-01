@@ -13,6 +13,7 @@ App -> window:  {"type": "hello", "version", "jobs": [status], "run": run | null
                 {"type": "run_detail", "job": id, "run": run with "changes" or "report_text"}
                 {"type": "browse", "job": id, ...service.browse()}
                 {"type": "version_files", "job": id, "id": version id, "files": [[path, size, mtime]]}
+                {"type": "adopted", "job": job dict}        a restored job became a backup job
                 {"type": "task", "task": restore/verify info (without its lines), "line": str}
                 {"type": "error", "message": str}
 Window -> app, Restore page:
@@ -20,6 +21,7 @@ Window -> app, Restore page:
                 {"type": "restore", "job": id, "source": "latest" | version id, "files": [path],
                  "to": folder ("" = the job's own folder), "overwrite": bool}
                 {"type": "verify", "job": id, "sample": n (omitted = every bundle)}
+                {"type": "adopt_job", "job": id, "source": folder}   a restored job carries on backing up
 Window -> app, Settings page (see _handle_settings):
                 {"type": "settings"}, {"type": "measure", "job": form, "ref"}, {"type": "save_job", "job": form},
                 {"type": "remove_job", "id"}, {"type": "save_app", "app": {...}}, {"type": "set_key", "key"},
@@ -229,7 +231,7 @@ class WebServer:
                 self._send(queue, {"type": "error", "message": why})
 
     _SETTINGS = ("settings", "measure", "save_job", "remove_job", "save_app", "set_key", "test_key",
-                 "usage", "list_roots", "restore_from")
+                 "usage", "list_roots", "restore_from", "adopt_job")
 
     async def _handle_settings(self, queue, kind, message):
         """The Settings page. Changes answer with {"type": "saved", "what"} or an error, then
@@ -257,6 +259,9 @@ class WebServer:
             if kind == "restore_from" and isinstance(message.get("root"), str):
                 job = await asyncio.to_thread(self.service.add_restore_job, message["root"])
                 self._send(queue, {"type": "restore_from", "job": job})
+            elif kind == "adopt_job" and isinstance(message.get("job"), str) and isinstance(message.get("source"), str):
+                job = await asyncio.to_thread(self.service.adopt_restore_job, message["job"], message["source"])
+                self._send(queue, {"type": "adopted", "job": job})
             elif kind == "save_job":
                 saved = await asyncio.to_thread(self.service.save_job, form)
                 self._send(queue, {"type": "saved", "what": "job", "job": saved})
@@ -274,7 +279,7 @@ class WebServer:
             return
         view = await asyncio.to_thread(self.service.settings_view)
         self._broadcast(json.dumps({"type": "settings", **view}))
-        if kind in ("save_job", "remove_job", "restore_from"):
+        if kind in ("save_job", "remove_job", "restore_from", "adopt_job"):
             self._broadcast(json.dumps(await asyncio.to_thread(self._hello)))
 
     def _hello(self):

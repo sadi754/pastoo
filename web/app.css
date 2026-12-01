@@ -251,6 +251,9 @@ input.text:focus { outline: none; border-color: var(--accent); }
 #verify-last { margin-bottom: 4px; }
 #verify-last.bad { color: var(--bad); }
 .actions .btn + .btn { margin-inline-start: 8px; }
+.adopt { border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; }
+.adopt p { margin: 0 0 8px; font-size: 12px; line-height: 1.5; }
+.adopt .btn.small { margin-top: 8px; }
 .folder-row .btn { white-space: nowrap; }
 
 /* ---------- settings ---------- */

@@ -887,6 +887,7 @@ function showBrowse(m) {
   const original = document.querySelector('input[name=restore-to][value=original]');
   original.disabled = !!m.restore_only;
   if (m.restore_only) document.querySelector('input[name=restore-to][value=other]').checked = true;
+  $("adopt-block").hidden = !m.restore_only;      // a folder from files.ir can become a real backup job
   const select = $("restore-source");
   const keep = select.value;
   select.replaceChildren();
@@ -1097,6 +1098,7 @@ function showTaskResult(done) {
   if (done.kind === "restore") {
     text = r.status === "ok" || r.written !== undefined
       ? t("Restored {files} into {to}.", { files: plural(r.written || 0, "file"), to: r.to }) : t("The restore failed: {error}", { error: tMsg(r.error) });
+    if (r.status === "ok" && r.to) $("adopt-folder").value = r.to;    // the folder to carry on backing up
     if (r.skipped_count) text += t(" {n} files were already there and skipped - tick \"Replace\" to overwrite.", { n: r.skipped_count });
     if (r.bad && r.bad.length) text += t(" {files} FAILED the check and were not written: {which}", { files: plural(r.bad.length, "file"), which: r.bad.slice(0, 5).join(", ") });
     if (r.error && r.written !== undefined) text += ` ${tMsg(r.error)}`;
@@ -1143,6 +1145,23 @@ $("restore-go").onclick = () => {
   $("restore-result").hidden = true;
   send({ type: "restore", job: restore.job, source: restore.source === "latest" ? "latest" : Number(restore.source),
          files: [...restore.picked], to, overwrite });
+};
+$("adopt-browse").onclick = async () => {
+  if (!(window.pywebview && window.pywebview.api)) {
+    showError(t("The folder dialog works in the app's own window - type the folder instead."));
+    return;
+  }
+  const folder = await window.pywebview.api.pick_folder($("adopt-folder").value);
+  if (folder) $("adopt-folder").value = folder;
+};
+$("adopt-go").onclick = () => {
+  const source = $("adopt-folder").value.trim();
+  if (!/^([a-zA-Z]:\\|\\\\)/.test(source)) {
+    showError(t("Choose the folder the files are in now - a full path such as D:\\Restored."));
+    return;
+  }
+  $("restore-result").hidden = true;
+  send({ type: "adopt_job", job: restore.job, source });
 };
 $("verify-some").onclick = () => { $("verify-result").hidden = true; send({ type: "verify", job: restore.job, sample: 5 }); };
 $("verify-all").onclick = () => { $("verify-result").hidden = true; send({ type: "verify", job: restore.job }); };
@@ -1238,6 +1257,12 @@ function connect() {
       if (!o) { o = el("option", "", m.job.name); o.value = m.job.id; select.append(o); }
       select.value = m.job.id;
       location.hash = "#restore";
+    } else if (m.type === "adopted") {
+      $("adopt-block").hidden = true;
+      const box = $("restore-result");
+      box.className = "result ok";
+      box.textContent = t("\"{name}\" now backs up this folder - the next backup sends only what changed.", { name: m.job.name });
+      box.hidden = false;
     } else if (m.type === "settings") {
       showSettings(m);
     } else if (m.type === "measure") {

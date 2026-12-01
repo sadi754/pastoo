@@ -15,7 +15,10 @@ def build(job, state, stamp):
         "created": stamp,
         "job": {"id": job.id, "name": job.name, "source": job.source, "remote_root": job.remote_root,
                 "bundle_limit": job.bundle_limit, "big_file": job.big_file,
-                "keep_versions": job.keep_versions, "keep_days": job.keep_days},
+                "keep_versions": job.keep_versions, "keep_days": job.keep_days,
+                # so a restore on another PC can make a job with the same rules
+                "skip_dir_names": list(job.skip_dir_names), "skip_paths": list(job.skip_paths),
+                "skip_files": list(job.skip_files)},
         "folders": state["folders"],
         "units": state["units"],
         # size, date and sha1 only: the journal numbers mean something on this PC alone
@@ -24,19 +27,36 @@ def build(job, state, stamp):
     }, ensure_ascii=False, indent=1).encode("utf8")
 
 
-def fetch(job, dest):
-    """The job state rebuilt from the destination's _backup.json, or None."""
+def read(job, dest, cache=None):
+    """(state, settings) rebuilt from the destination's _backup.json, or (None, None).
+
+    cache: optional {job id: (manifest id, state, settings)} kept for the session, so
+    browse and restore do not download the same _backup.json again. A new manifest (after
+    a backup) has a new id, so the entry is replaced."""
     root = dest.find_root(job.remote_root)
     if root is None:
-        return None
+        return None, None
     entries = {e["name"]: e for e in dest.entries(root) if e["type"] != "folder"}
     if job.manifest_name not in entries:
-        return None
-    data = json.loads(dest.download(int(entries[job.manifest_name]["id"])))
+        return None, None
+    manifest_id = int(entries[job.manifest_name]["id"])
+    if cache is not None:
+        hit = cache.get(job.id)
+        if hit and hit[0] == manifest_id:
+            return hit[1], hit[2]
+    data = json.loads(dest.download(manifest_id))
     if data.get("format") != FORMAT:
         raise ValueError(f"{job.manifest_name} has format {data.get('format')}, this version reads {FORMAT}")
     state = empty()
-    state.update(root_id=root, manifest_id=int(entries[job.manifest_name]["id"]),
+    state.update(root_id=root, manifest_id=manifest_id,
                  index_id=int(entries[job.index_name]["id"]) if job.index_name in entries else None,
                  folders=data["folders"], units=data["units"], files=data["files"], versions=data["versions"])
-    return state
+    settings = data.get("job") if isinstance(data.get("job"), dict) else {}
+    if cache is not None:
+        cache[job.id] = (manifest_id, state, settings)
+    return state, settings
+
+
+def fetch(job, dest, cache=None):
+    """The job state from the destination's _backup.json, or None."""
+    return read(job, dest, cache)[0]

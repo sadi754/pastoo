@@ -22,6 +22,12 @@ const FA = {
   "{files} shown · {chosen} chosen": "{files} نمایش‌داده‌شده · {chosen} انتخاب‌شده",
   "Where they were": "سر جای خودشان", "Another folder": "یک پوشه‌ی دیگر", "e.g. D:\\Restored": "D:\\Restored",
   "Browse ...": "انتخاب ...", "Replace files that are already there": "جایگزینی فایل‌هایی که از قبل هستند",
+  "This backup came from another computer. Choose the folder its files are in now - the next backup then carries on from here and sends only what changed.":
+    "این بکاپ از یک کامپیوتر دیگر آمده. پوشه‌ای که فایل‌هایش الان در آن است را انتخاب کنید - بکاپ بعدی از همین‌جا ادامه می‌دهد و فقط تغییرات را می‌فرستد.",
+  "Back up this folder from now on": "از این به بعد از این پوشه بکاپ بگیر",
+  "Choose the folder the files are in now - a full path such as D:\\Restored.": "پوشه‌ای که فایل‌ها الان در آن هستند را انتخاب کنید - یک مسیر کامل مثل D:\\Restored.",
+  "\"{name}\" now backs up this folder - the next backup sends only what changed.":
+    "«{name}» از این به بعد از این پوشه بکاپ می‌گیرد - بکاپ بعدی فقط تغییرات را می‌فرستد.",
   "otherwise they are skipped": "وگرنه رد می‌شوند", "Check the backup": "بررسی بکاپ",
   "Downloads bundles from files.ir and checks every file in them against the checksum taken when it was backed up - so you know the backup really can be restored.":
     "بسته‌ها را از files.ir دانلود می‌کند و هر فایل داخلشان را با checksum زمان بکاپ مقایسه می‌کند - تا مطمئن شوید بکاپ واقعاً قابل بازیابی است.",
