@@ -150,6 +150,11 @@ const FA = {
     "فایل‌های {folder} با نسخه‌ی بکاپ‌شده‌شان جایگزین شوند؟\nتغییراتی که از آن بکاپ به بعد رویشان انجام شده از بین می‌رود.",
   "Connected - files.ir accepts the key.": "وصل شد - files.ir کلید را قبول می‌کند.", "files.ir refused: {message}": "files.ir قبول نکرد: {message}",
   "Could not open that version.": "باز کردن آن نسخه ممکن نشد.",
+  "Restore from files.ir": "بازیابی از files.ir", "Refresh": "تازه‌کردن", "Restore this folder": "بازیابی این پوشه",
+  "Loading folders ...": "در حال گرفتن پوشه‌ها ...", "No folders found - is the key right?": "پوشه‌ای پیدا نشد - کلید درست است؟",
+  "No Pastoo backups on this account yet.": "هنوز بکاپ Pastoo روی این حساب نیست.",
+  "files.ir's download server has an expired certificate - restoring works again once files.ir renews it. (Your data is safe.)":
+    "گواهی سرور دانلود files.ir منقضی شده - به‌محض اینکه files.ir تمدیدش کند، بازیابی دوباره کار می‌کند. (داده‌های شما سالم است.)",
 };
 
 // counted words: plural(n, "file") -> "3 files" / "۳ فایل" (Persian doesn't change the word)

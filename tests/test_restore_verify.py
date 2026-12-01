@@ -131,6 +131,49 @@ class RestoreTest(Base):
         res = self.wait(self.service.start_restore("t", "latest", ["top.txt"], "relative\\path"))
         self.assertIn("not a full folder path", res["error"])
 
+    def test_restore_on_a_fresh_computer_reads_the_manifest(self):
+        self.backup()
+        # a new computer: nothing in its local database, but the same destination
+        fresh = BackupService(
+            store_factory=lambda: Store(os.path.join(self.tmp, "fresh.db")),
+            destination_factory=lambda: self.dest,
+            lock_factory=lambda: RunLock(os.path.join(self.tmp, "fresh.lock")))
+        browse = fresh.browse("t")
+        self.assertEqual(sorted(f[0] for f in browse["files"]),
+                         ["a/one.txt", "a/two.txt", "b/big.bin", "top.txt"])
+        self.assertIsNone(fresh.start_restore("t", "latest", ["a/one.txt"], self.out))
+        fresh.wait_idle(10)
+        self.assertEqual(self.read("a/one.txt"), "1" * 30)
+
+    def test_restore_from_a_folder_picked_in_settings(self):
+        self.backup()
+        # a new computer: no job yet, the folder picked from the account's folder list
+        fresh = BackupService(
+            store_factory=lambda: Store(os.path.join(self.tmp, "fresh.db")),
+            destination_factory=lambda: self.dest,
+            lock_factory=lambda: RunLock(os.path.join(self.tmp, "fresh.lock")))
+        job = fresh.add_restore_job("T backup")
+        self.assertTrue(job["restore_only"])
+        browse = fresh.browse(job["id"])
+        self.assertEqual(sorted(f[0] for f in browse["files"]),
+                         ["a/one.txt", "a/two.txt", "b/big.bin", "top.txt"])
+        self.assertIsNone(fresh.start_restore(job["id"], "latest", ["a/one.txt"], self.out))
+        fresh.wait_idle(10)
+        self.assertEqual(self.read("a/one.txt"), "1" * 30)
+
+    def test_old_version_on_a_fresh_computer(self):
+        self.backup()
+        self.write("a/one.txt", "x" * 30)
+        self.backup()
+        fresh = BackupService(
+            store_factory=lambda: Store(os.path.join(self.tmp, "fresh.db")),
+            destination_factory=lambda: self.dest,
+            lock_factory=lambda: RunLock(os.path.join(self.tmp, "fresh.lock")))
+        version = next(v for v in fresh.browse("t")["versions"] if v["key"] == "a.zip")
+        self.assertIsNone(fresh.start_restore("t", version["id"], ["a/one.txt"], self.out))
+        fresh.wait_idle(10)
+        self.assertEqual(self.read("a/one.txt"), "1" * 30)     # restored from before the change
+
 
 class VerifyTest(Base):
     def test_all_good_and_recorded(self):

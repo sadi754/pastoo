@@ -223,6 +223,7 @@ $("preview-backup").onclick = () => {
 // ---------- dashboard ----------
 
 function card(job) {
+  if (job.restore_only) return null;      // a restore-only job has no dashboard card
   let c = cards.get(job.id);
   if (!c) {
     const node = document.getElementById("job-card").content.firstElementChild.cloneNode(true);
@@ -250,14 +251,25 @@ function card(job) {
     $("view-dashboard").append(node);
     c = { el: node };
     cards.set(job.id, c);
-    for (const select of [$("history-job"), $("restore-job")]) {
-      const opt = el("option", "", job.name);
-      opt.value = job.id;
-      select.append(opt);
-    }
   }
   c.job = job;
   return c;
+}
+
+// the History and Restore pickers: History lists backup jobs, Restore lists all (a folder picked
+// from files.ir to restore from shows there too).
+function syncJobSelects(jobs) {
+  const pick = (select, list) => {
+    const ids = new Set(list.map((j) => j.id));
+    for (const o of [...select.options]) if (!ids.has(o.value)) o.remove();
+    for (const j of list) {
+      let o = [...select.options].find((x) => x.value === j.id);
+      if (!o) { o = el("option", "", j.name); o.value = j.id; select.append(o); }
+      else o.textContent = j.name;
+    }
+  };
+  pick($("history-job"), jobs.filter((j) => !j.restore_only));
+  pick($("restore-job"), jobs);
 }
 
 // which dashboard cards are folded - kept in settings.json (comes with "hello")
@@ -316,6 +328,7 @@ function runRow(r, columns) {
 }
 
 function renderJob(job) {
+  if (job.restore_only) return;
   const { el: node } = card(job);
   const q = (s) => node.querySelector(s);
   q(".job-name").textContent = job.name;
@@ -666,9 +679,9 @@ function showSettings(m) {
   $("app-autostart").checked = m.app.start_with_windows;
   if (document.activeElement !== $("app-reminder")) $("app-reminder").value = m.app.reminder_days;
   $("app-language").value = m.app.language || "auto";
-  // keep forms with unsaved edits; redraw the rest
+  // keep forms with unsaved edits; redraw the rest (restore-only jobs have no form)
   const box = $("job-forms");
-  for (const job of m.jobs) {
+  for (const job of m.jobs.filter((j) => !j.restore_only)) {
     const old = forms.get(job.id);
     if (old && JSON.stringify(formValues(old)) !== old._saved && old !== savingForm) continue;
     const form = makeForm(job);
@@ -682,6 +695,7 @@ function showSettings(m) {
     setFormMsg(forms.get(justSaved), t("Saved."), "good");
     justSaved = null;
   }
+  if (m.key && !rootsLoaded) loadRestoreRoots();
 }
 
 function onSaved(m) {
@@ -700,6 +714,7 @@ function onSaved(m) {
   if (m.what === "key") {
     $("key-input").value = "";
     $("key-status").textContent = t("Key checked with files.ir and saved in Windows Credential Manager.");
+    rootsLoaded = false;              // a new key: the folder list comes with the next settings load
   }
 }
 
@@ -729,6 +744,39 @@ $("app-autostart").onchange = () => send({ type: "save_app", app: { start_with_w
 $("app-language").onchange = () => {
   send({ type: "save_app", app: { language: $("app-language").value } });
   setTimeout(() => location.reload(), 400);         // everything drawn again in the new language
+};
+
+// ---------- restore from files.ir (a folder picked from the account, no job form needed) ----------
+
+let rootsLoaded = false;              // fetched once per key; the Refresh button forces it again
+
+function loadRestoreRoots() {
+  rootsLoaded = true;
+  $("restore-roots-note").textContent = t("Loading folders ...");
+  send({ type: "list_roots" });
+}
+
+function showRestoreRoots(m) {
+  const select = $("restore-roots");
+  select.replaceChildren();
+  const restorable = (m.roots || []).filter((r) => r.has_backup);
+  for (const r of restorable) {
+    const o = el("option", "", r.name);
+    o.value = r.name;
+    select.append(o);
+  }
+  $("restore-from").disabled = !restorable.length;
+  const note = $("restore-roots-note");
+  if (m.error) note.textContent = tMsg(m.error);
+  else if (!restorable.length) note.textContent = t("No Pastoo backups on this account yet.");
+  else note.textContent = "";
+}
+
+$("restore-roots-refresh").onclick = () => loadRestoreRoots();
+$("restore-from").onclick = () => {
+  const name = $("restore-roots").value;
+  if (!name) return;
+  send({ type: "restore_from", root: name });
 };
 
 // ---------- files.ir usage (Settings, and a warning on every page from 70 %) ----------
@@ -807,6 +855,13 @@ function showError(message) {
   showError.timer = setTimeout(() => { box.hidden = true; }, 7000);
 }
 
+// a files.ir download that fails on an expired certificate is their server, not a Pastoo problem
+function friendlyError(message) {
+  return /CERTIFICATE_VERIFY_FAILED|certificate has expired/i.test(message || "")
+    ? t("files.ir's download server has an expired certificate - restoring works again once files.ir renews it. (Your data is safe.)")
+    : message;
+}
+
 // ---------- restore ----------
 
 const restore = { job: null, source: "latest", browse: null, files: [], tree: null, picked: new Set(),
@@ -826,6 +881,10 @@ function showBrowse(m) {
   if (m.job !== restore.job) return;
   restore.browse = m;
   $("restore-original").textContent = m.source;
+  // a folder picked to restore from has no "original place" on this computer: go to another folder
+  const original = document.querySelector('input[name=restore-to][value=original]');
+  original.disabled = !!m.restore_only;
+  if (m.restore_only) document.querySelector('input[name=restore-to][value=other]').checked = true;
   const select = $("restore-source");
   const keep = select.value;
   select.replaceChildren();
@@ -1088,20 +1147,16 @@ function connect() {
       for (const [id, c] of [...cards]) {
         if (!ids.has(id)) { c.el.remove(); cards.delete(id); }
       }
-      for (const select of [$("history-job"), $("restore-job")]) {
-        for (const o of [...select.options]) if (!ids.has(o.value)) o.remove();
-      }
+      syncJobSelects(m.jobs);
       m.jobs.forEach(renderJob);
-      $("welcome").hidden = m.jobs.length > 0;
+      const backups = m.jobs.filter((j) => !j.restore_only);
+      $("welcome").hidden = backups.length > 0;
       document.body.classList.toggle("no-jobs", !m.jobs.length);     // History / Restore: a note instead
-      for (const select of [$("history-job"), $("restore-job")]) {     // names may have changed
-        for (const o of select.options) o.textContent = m.jobs.find((j) => j.id === o.value).name;
-      }
       renderRun();
       renderTask();
       showView();
       // a fresh look at what changed, unless a backup is doing that already
-      if (!run) m.jobs.forEach((j) => send({ type: "check", job: j.id }));
+      if (!run) backups.forEach((j) => send({ type: "check", job: j.id }));
     } else if (m.type === "job") {
       renderJob(m.job);
     } else if (m.type === "run") {
@@ -1142,6 +1197,14 @@ function connect() {
       if (m.job === restore.job && restore.source === String(m.id)) setRestoreFiles(m.files);
     } else if (m.type === "usage") {
       showUsage(m.usage);
+    } else if (m.type === "list_roots") {
+      showRestoreRoots(m);
+    } else if (m.type === "restore_from") {
+      const select = $("restore-job");
+      let o = [...select.options].find((x) => x.value === m.job.id);
+      if (!o) { o = el("option", "", m.job.name); o.value = m.job.id; select.append(o); }
+      select.value = m.job.id;
+      location.hash = "#restore";
     } else if (m.type === "settings") {
       showSettings(m);
     } else if (m.type === "measure") {
@@ -1151,6 +1214,7 @@ function connect() {
     } else if (m.type === "key_test") {
       $("key-status").textContent = m.ok ? t("Connected - files.ir accepts the key.") : t("files.ir refused: {message}", { message: tMsg(m.message) });
       $("key-status").className = m.ok ? "good" : "bad";
+      if (m.ok) loadRestoreRoots();
     } else if (m.type === "error") {
       if (m.where && savingForm && ["save_job", "remove_job"].includes(m.where)) {
         setFormMsg(savingForm, tMsg(m.message), "bad");
@@ -1163,9 +1227,12 @@ function connect() {
         if (f) f.querySelector(".measure").textContent = tMsg(m.message);
         return;
       }
-      showError(m.message);
-      if (restore.source !== "latest" && !restore.versions.has(Number(restore.source))) {
-        $("restore-tree").replaceChildren(el("div", "note", t("Could not open that version.")));
+      showError(friendlyError(m.message));
+      const tree = $("restore-tree");
+      if (tree.querySelector(".loading"))             // a browse/version that could not load
+        tree.replaceChildren(el("div", "note", tMsg(friendlyError(m.message))));
+      else if (restore.source !== "latest" && !restore.versions.has(Number(restore.source))) {
+        tree.replaceChildren(el("div", "note", t("Could not open that version.")));
       }
     }
   };

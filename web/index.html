@@ -128,6 +128,14 @@
       <button class="btn" id="key-save">Save key</button>
     </div>
     <p class="muted hint-line">The key is kept in Windows Credential Manager (Windows Credentials → Pastoo/files.ir), not in a file.</p>
+    <div class="usage" id="restore-roots-block">
+      <div class="usage-row plan-row"><span class="usage-label">Restore from files.ir</span>
+        <select id="restore-roots"></select>
+        <button class="btn ghost small" id="restore-roots-refresh">Refresh</button></div>
+      <div class="usage-row"><span class="usage-label"></span>
+        <button class="btn" id="restore-from" disabled>Restore this folder</button>
+        <span class="muted" id="restore-roots-note"></span></div>
+    </div>
     <div class="usage">
       <div class="usage-row plan-row"><span class="usage-label">Limits</span>
         <select id="limits-mode">

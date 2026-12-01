@@ -14,6 +14,10 @@ class Destination:
         """id of the top-level folder `name` (not in the trash), or None."""
         raise NotImplementedError
 
+    def list_roots(self):
+        """[{"id", "name"}, ...] of the top-level folders (not in the trash), for restoring."""
+        return []
+
     def make_folder(self, name, parent_id):
         """id of a new folder; parent_id None = top level."""
         raise NotImplementedError

@@ -43,6 +43,7 @@ from starlette.staticfiles import StaticFiles
 from starlette.websockets import WebSocket, WebSocketDisconnect
 
 from . import VERSION, i18n, jobs as jobs_mod, paths, settings as settings_mod
+from .remote.base import RemoteError
 
 log = logging.getLogger(__name__)
 
@@ -227,7 +228,8 @@ class WebServer:
             if why:
                 self._send(queue, {"type": "error", "message": why})
 
-    _SETTINGS = ("settings", "measure", "save_job", "remove_job", "save_app", "set_key", "test_key", "usage")
+    _SETTINGS = ("settings", "measure", "save_job", "remove_job", "save_app", "set_key", "test_key",
+                 "usage", "list_roots", "restore_from")
 
     async def _handle_settings(self, queue, kind, message):
         """The Settings page. Changes answer with {"type": "saved", "what"} or an error, then
@@ -245,7 +247,17 @@ class WebServer:
                 problem = await asyncio.to_thread(self.service.test_key)
                 self._send(queue, {"type": "key_test", "ok": problem is None, "message": problem or ""})
                 return
-            if kind == "save_job":
+            if kind == "list_roots":
+                try:
+                    roots = await asyncio.to_thread(self.service.list_roots)
+                    self._send(queue, {"type": "list_roots", "roots": roots})
+                except RemoteError as e:
+                    self._send(queue, {"type": "list_roots", "roots": [], "error": str(e)})
+                return
+            if kind == "restore_from" and isinstance(message.get("root"), str):
+                job = await asyncio.to_thread(self.service.add_restore_job, message["root"])
+                self._send(queue, {"type": "restore_from", "job": job})
+            elif kind == "save_job":
                 saved = await asyncio.to_thread(self.service.save_job, form)
                 self._send(queue, {"type": "saved", "what": "job", "job": saved})
             elif kind == "remove_job" and isinstance(message.get("id"), str):
@@ -262,7 +274,7 @@ class WebServer:
             return
         view = await asyncio.to_thread(self.service.settings_view)
         self._broadcast(json.dumps({"type": "settings", **view}))
-        if kind in ("save_job", "remove_job"):
+        if kind in ("save_job", "remove_job", "restore_from"):
             self._broadcast(json.dumps(await asyncio.to_thread(self._hello)))
 
     def _hello(self):

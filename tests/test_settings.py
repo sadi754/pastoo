@@ -76,6 +76,19 @@ class Jobs(Base):
         self.service.remove_job("photos")                                   # the last one may go too
         self.assertEqual(jobs_mod.JOBS, [])
 
+    def test_add_restore_job(self):
+        self.assertEqual(self.service.add_restore_job("Photos backup")["id"], "photos")   # reused
+        job = self.service.add_restore_job("Car Log backups")
+        self.assertTrue(job["restore_only"])
+        self.assertEqual((job["source"], job["remote_root"]), ("", "Car Log backups"))
+        self.assertEqual([j.id for j in jobs_mod.JOBS if j.restore_only], [job["id"]])
+        self.assertEqual(settings.load()["jobs"][-1]["restore_only"], True)
+        with self.assertRaises(ValueError):
+            self.service.add_restore_job("a/b")
+        # a restore-only job has no local folder: the hourly reminder / tray must skip it
+        due = self.service.reminder()
+        self.assertNotIn("Car Log backups", [name for name, _, _ in due])
+
     def test_checks(self):
         for bad, why in (({"source": os.path.join(self.tmp, "nope")}, "no such folder"),
                          ({"source": "relative"}, "no such folder"),

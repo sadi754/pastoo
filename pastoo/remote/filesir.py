@@ -72,6 +72,20 @@ class FilesIr(Destination):
                 return int(e["id"])
         return None
 
+    def list_roots(self):
+        out, page = [], 1
+        while True:
+            _, j = self.call("GET", f"/drive/file-entries?type=folder&perPage=100&page={page}")
+            out += [{"id": int(e["id"]), "name": e["name"]} for e in j["data"]
+                    if e["type"] == "folder" and not e.get("parent_id") and not e.get("deleted_at")]
+            if not j.get("next_page"):
+                break
+            page += 1
+        for r in out:                       # only a folder holding _backup.json is a Pastoo backup
+            r["has_backup"] = any(e["type"] != "folder" and e["name"] == "_backup.json"
+                                  for e in self.entries(r["id"]))
+        return out
+
     def make_folder(self, name, parent_id):
         _, j = self.call("POST", "/folders", {"name": name, "parentId": parent_id})
         return int(j["folder"]["id"])

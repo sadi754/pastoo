@@ -85,6 +85,17 @@ class Base(unittest.TestCase):
 
 
 class FirstRun(Base):
+    def test_list_roots(self):
+        root = self.dest.make_folder("A", None)
+        self.dest.make_folder("B", None)
+        self.dest.make_folder("Sub", root)              # nested: not a root
+        self.dest.upload("f.zip", b"x", root)
+        self.dest.upload("_backup.json", b"{}", root)
+        roots = {r["name"]: r for r in self.dest.list_roots()}
+        self.assertEqual(sorted(roots), ["A", "B"])
+        self.assertTrue(roots["A"]["has_backup"])
+        self.assertFalse(roots["B"]["has_backup"])
+
     def test_bundles_and_reports(self):
         sc, res = self.run_backup()
         self.assertTrue(sc.first)

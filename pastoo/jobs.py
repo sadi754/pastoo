@@ -34,15 +34,18 @@ class Job:
     versions_dir: str = "_versions"     # replaced bundles go to _versions/<run time>/<their folder>
     stored_ext: frozenset = field(default_factory=lambda: frozenset(
         {".zip", ".rar", ".7z", ".gz", ".fzz", ".fzpz", ".png", ".jpg", ".jpeg", ".mp3", ".mp4"}))
+    restore_only: bool = False          # a folder picked to restore from (no local source to back up)
 
     def to_dict(self):
-        return {"id": self.id, **{k: list(v) if isinstance(v, (tuple, frozenset)) else v
-                                  for k, v in ((k, getattr(self, k)) for k in EDITABLE)}}
+        return {"id": self.id, "restore_only": self.restore_only,
+                **{k: list(v) if isinstance(v, (tuple, frozenset)) else v
+                   for k, v in ((k, getattr(self, k)) for k in EDITABLE)}}
 
     @classmethod
     def from_dict(cls, d):
-        return cls(id=d["id"], **{k: tuple(d[k]) if isinstance(d.get(k), list) else d[k]
-                                  for k in EDITABLE + ("part_size",) if k in d})
+        return cls(id=d["id"], restore_only=d.get("restore_only", False),
+                   **{k: tuple(d[k]) if isinstance(d.get(k), list) else d[k]
+                      for k in EDITABLE + ("part_size",) if k in d})
 
 
 def new_id(name, taken):

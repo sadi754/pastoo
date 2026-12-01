@@ -15,7 +15,7 @@ import time
 
 from . import autostart, backuplog, i18n, jobs as jobs_mod, keystore, settings as settings_mod
 from .settings import GB, MB
-from .engine import blob, restore as restore_mod, runner
+from .engine import blob, manifest, restore as restore_mod, runner
 from .engine.plan import plan_units
 from .engine.scan import measure
 from .engine.verify import verify
@@ -102,6 +102,7 @@ class BackupService:
             "schedule": job.schedule, "schedule_time": job.schedule_time, "schedule_hours": job.schedule_hours,
             "next_auto": auto,
             "id": job.id, "name": job.name, "source": job.source, "remote_root": job.remote_root,
+            "restore_only": job.restore_only,
             "files": len(state["files"]),
             "size": sum(f["size"] for f in state["files"].values()),
             "bundles": len(state["units"]),
@@ -129,7 +130,7 @@ class BackupService:
         """A job whose automatic backup is due now, or None."""
         now = now or time.time()
         for job in self.jobs():
-            if job.schedule == "off":
+            if job.restore_only or job.schedule == "off":
                 continue
             store = self.store_factory()
             try:
@@ -147,7 +148,7 @@ class BackupService:
         reminder_days = reminder_days or settings_mod.load()["reminder_days"]
         if self.run:
             return "running", self.run
-        statuses = self.statuses()
+        statuses = [s for s in self.statuses() if not s["restore_only"]]
         if not statuses:
             return "old", None      # nothing set up yet
         for s in statuses:
@@ -365,17 +366,30 @@ class BackupService:
 
     # ---- restore and verify ----
 
+    def _restore_state(self, job):
+        """The job's state for restore: the local database, or _backup.json from the
+        destination when this PC has never backed this job up (restore on a new computer)."""
+        store = self.store_factory()
+        try:
+            state = store.load(job)
+        finally:
+            store.close()
+        if state["files"]:
+            return state
+        return manifest.fetch(job, self.destination_factory()) or state
+
     def browse(self, job_id):
         """What the Restore page shows: every file of the latest backup and the old versions."""
         job = jobs_mod.get(job_id)
         store = self.store_factory()
         try:
-            state = store.load(job)
+            state = self._restore_state(job)
             check = store.last_check(job)
         finally:
             store.close()
         return {
             "source": job.source,
+            "restore_only": job.restore_only,
             "files": [[rel, f["size"], f["mtime"] / 1e9] for rel, f in sorted(state["files"].items())],
             "versions": sorted(state["versions"], key=lambda v: (-v["created"], v["key"])),
             "remote_size": sum(u["size"] for u in state["units"].values()),
@@ -384,11 +398,7 @@ class BackupService:
         }
 
     def _version(self, job, version_id):
-        store = self.store_factory()
-        try:
-            state = store.load(job)
-        finally:
-            store.close()
+        state = self._restore_state(job)
         version = next((v for v in state["versions"] if v["id"] == version_id), None)
         if version is None:
             raise KeyError(f"no old version {version_id}")
@@ -458,11 +468,7 @@ class BackupService:
         if not os.path.isabs(to):
             raise ValueError(f"not a full folder path: {to}")
         if source == "latest":
-            store = self.store_factory()
-            try:
-                state = store.load(job)
-            finally:
-                store.close()
+            state = self._restore_state(job)
             unknown = [r for r in rels if r not in state["files"]]
             if unknown:
                 raise ValueError(f"not in the backup: {unknown[0]}")
@@ -611,6 +617,25 @@ class BackupService:
         settings_mod.save(data)
         jobs_mod.reload()
 
+    def add_restore_job(self, root_name):
+        """A job for restoring an existing folder on files.ir (no local source to back up).
+        Returns the job's dict; reuses a job already pointing at that folder."""
+        if self.run or self.task:
+            raise ValueError("wait until the backup / restore / check has finished")
+        name = (root_name or "").strip()
+        if not name or len(name) > 100 or any(c in name for c in '/\\:*?"<>|'):
+            raise ValueError('the folder on files.ir: a plain name, without / \\ : * ? " < > |')
+        data = settings_mod.load()
+        for j in data["jobs"]:
+            if j.get("remote_root") == name:
+                return j
+        job = jobs_mod.Job(id=jobs_mod.new_id(name, {j["id"] for j in data["jobs"]}),
+                           name=name, source="", remote_root=name, restore_only=True)
+        data["jobs"].append(job.to_dict())
+        settings_mod.save(data)
+        jobs_mod.reload()
+        return job.to_dict()
+
     def save_app(self, changes):
         data = settings_mod.load()
         if "language" in changes:
@@ -669,6 +694,8 @@ class BackupService:
         days = settings_mod.load()["reminder_days"]
         due = []
         for job in jobs_mod.JOBS:
+            if job.restore_only:
+                continue                # a folder picked to restore from is not something to back up
             s = self.status(job)
             age = (time.time() - s["last_ok"]) / 86400 if s["last_ok"] else None
             if age is not None and age < days:
@@ -756,3 +783,7 @@ class BackupService:
             self._publish({"type": "usage", "usage": self.last_usage})
         except Exception:
             log.exception("Reading the files.ir usage failed")
+
+    def list_roots(self):
+        """The account's top-level folders on files.ir, for restoring."""
+        return self.destination_factory().list_roots()

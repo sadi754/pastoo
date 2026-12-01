@@ -30,6 +30,14 @@ class FakeDestination(Destination):
                      if e["type"] == "folder" and e["name"] == name and e["parent_id"] is None and not e["deleted"]),
                     None)
 
+    def list_roots(self):
+        self.calls.append(("list_roots", None))
+        return [{"id": e["id"], "name": e["name"],
+                 "has_backup": any(c["type"] != "folder" and c["name"] == "_backup.json" and not c["deleted"]
+                                   for c in self.items.values() if c["parent_id"] == e["id"])}
+                for e in self.items.values()
+                if e["type"] == "folder" and e["parent_id"] is None and not e["deleted"]]
+
     def make_folder(self, name, parent_id):
         self.calls.append(("make_folder", name))
         return self._add(name, "folder", parent_id)

@@ -7,3 +7,5 @@ __pycache__/
 
 # Private design notes (not part of the project)
 /DESIGN.md
+/PROJECT_MEMORY.md
+/ROADMAP.md
