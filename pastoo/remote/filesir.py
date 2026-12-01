@@ -7,7 +7,7 @@ import urllib.request
 import uuid
 
 from .. import keystore
-from .base import Destination, RemoteError
+from .base import Destination, RemoteError, mark_backups
 
 API = "https://my.files.ir/api/v1"
 
@@ -81,10 +81,7 @@ class FilesIr(Destination):
             if not j.get("next_page"):
                 break
             page += 1
-        for r in out:                       # only a folder holding _backup.json is a Pastoo backup
-            r["has_backup"] = any(e["type"] != "folder" and e["name"] == "_backup.json"
-                                  for e in self.entries(r["id"]))
-        return out
+        return mark_backups(out, self.entries)      # only a folder holding _backup.json is a Pastoo backup
 
     def make_folder(self, name, parent_id):
         _, j = self.call("POST", "/folders", {"name": name, "parentId": parent_id})

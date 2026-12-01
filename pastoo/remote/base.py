@@ -1,6 +1,25 @@
 """A backup destination is anything with these operations, by entry id.
 Tree adds what the engine needs on top: folders by relative path (made on
 demand, remembered in the job state) and finding bundles already there."""
+from concurrent.futures import ThreadPoolExecutor
+
+LISTING_JOBS = 8        # folders looked into at the same time when listing what can be restored
+
+
+def mark_backups(roots, entries_of):
+    """Set has_backup on each root: a folder holding _backup.json is a Pastoo backup.
+    The listings go a few at a time - a folder list can be long and each is a request."""
+    if not roots:
+        return roots
+
+    def has_backup(root):
+        return any(e["type"] != "folder" and e["name"] == "_backup.json" for e in entries_of(root["id"]))
+
+    with ThreadPoolExecutor(max_workers=min(LISTING_JOBS, len(roots))) as pool:
+        found = list(pool.map(has_backup, roots))
+    for root, yes in zip(roots, found):
+        root["has_backup"] = yes
+    return roots
 
 
 class RemoteError(Exception):

@@ -3,7 +3,7 @@ switches to make uploads fail."""
 import itertools
 import threading
 
-from .base import Destination, RemoteError
+from .base import Destination, RemoteError, mark_backups
 
 
 class FakeDestination(Destination):
@@ -33,11 +33,9 @@ class FakeDestination(Destination):
 
     def list_roots(self):
         self.calls.append(("list_roots", None))
-        return [{"id": e["id"], "name": e["name"],
-                 "has_backup": any(c["type"] != "folder" and c["name"] == "_backup.json" and not c["deleted"]
-                                   for c in self.items.values() if c["parent_id"] == e["id"])}
-                for e in self.items.values()
-                if e["type"] == "folder" and e["parent_id"] is None and not e["deleted"]]
+        roots = [{"id": e["id"], "name": e["name"]} for e in self.items.values()
+                 if e["type"] == "folder" and e["parent_id"] is None and not e["deleted"]]
+        return mark_backups(roots, self.entries)
 
     def make_folder(self, name, parent_id):
         self.calls.append(("make_folder", name))

@@ -23,6 +23,8 @@ Restore from a backup on any PC, and small steps around it.
   `_backup.json`).
 - **Restore progress in percent** - the restore bar moves with the bytes downloaded, with
   the bundle count and the size next to it.
+- **A faster "Restore from files.ir" list** - the folders are looked into a few at a time
+  instead of one after another.
 - **One small download first** - restore and *Check the backup* try the download server with
   a tiny request before starting, so an expired certificate or no network is one clear
   message instead of a failed bundle halfway through.

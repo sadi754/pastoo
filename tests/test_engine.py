@@ -96,6 +96,30 @@ class FirstRun(Base):
         self.assertTrue(roots["A"]["has_backup"])
         self.assertFalse(roots["B"]["has_backup"])
 
+    def test_list_roots_looks_into_a_few_folders_at_a_time(self):
+        roots = [self.dest.make_folder(f"F{i}", None) for i in range(6)]
+        self.dest.upload("_backup.json", b"{}", roots[0])
+        real = self.dest.entries
+        lock, active, most = threading.Lock(), [0], [0]
+
+        def entries(folder_id):
+            with lock:
+                active[0] += 1
+                most[0] = max(most[0], active[0])
+            try:
+                time.sleep(0.02)
+                return real(folder_id)
+            finally:
+                with lock:
+                    active[0] -= 1
+        self.dest.entries = entries
+        try:
+            listed = {r["name"]: r["has_backup"] for r in self.dest.list_roots()}
+        finally:
+            self.dest.entries = real
+        self.assertEqual(listed, {**{f"F{i}": False for i in range(6)}, "F0": True})
+        self.assertGreater(most[0], 1)
+
     def test_bundles_and_reports(self):
         sc, res = self.run_backup()
         self.assertTrue(sc.first)
