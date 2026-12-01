@@ -104,19 +104,66 @@ def _one_unit(dest, state, u, todo, targets):
 
 
 def _write_parts(dest, unit, target, known):
+    """A file too big for one upload: its parts are downloaded into a temporary file next to
+    the target. Parts an earlier, interrupted restore already finished stay on disk, so that
+    restore carries on from the first missing one; the whole file is checked against its sha1
+    before it takes the target's name (a bad leftover is thrown away and tried once more)."""
     os.makedirs(os.path.dirname(target), exist_ok=True)
     tmp = target + ".pastoo-restoring"
+    for attempt in (0, 1):
+        if attempt:
+            _remove(tmp)
+        _download_parts(dest, unit, tmp)
+        if _sha1_of(tmp) == known["sha1"]:
+            os.replace(tmp, target)
+            os.utime(target, ns=(known["mtime"], known["mtime"]))
+            return True
+    _remove(tmp)
+    return False
+
+
+def _download_parts(dest, unit, tmp):
+    """All the parts into tmp, skipping the ones already there from an earlier run."""
+    parts = blob.part_entries(dest, unit["id"])
+    have, start = _done_parts(tmp, parts)
+    with open(tmp, "ab" if have else "wb") as f:
+        for entry in parts[start:]:
+            f.write(dest.download(int(entry["id"])))
+
+
+def _done_parts(tmp, parts):
+    """(bytes already in tmp, index of the first part still to download) - cut a half-written
+    part off so the next append starts at a part's edge."""
+    try:
+        size = os.path.getsize(tmp)
+    except OSError:
+        return 0, 0
+    total, start = 0, 0
+    for i, entry in enumerate(parts):
+        n = int(entry.get("file_size") or 0)
+        if n <= 0 or total + n > size:
+            break
+        total, start = total + n, i + 1
+    if not total:
+        return 0, 0
+    with open(tmp, "r+b") as f:
+        f.truncate(total)               # a part that was cut short is downloaded again
+    return total, start
+
+
+def _sha1_of(path):
     h = hashlib.sha1()
-    with open(tmp, "wb") as f:
-        for chunk in blob.chunks(dest, unit):
-            h.update(chunk)
-            f.write(chunk)
-    if h.hexdigest() != known["sha1"]:
-        os.remove(tmp)
-        return False
-    os.replace(tmp, target)
-    os.utime(target, ns=(known["mtime"], known["mtime"]))
-    return True
+    with open(path, "rb") as f:
+        for block in iter(lambda: f.read(1 << 20), b""):
+            h.update(block)
+    return h.hexdigest()
+
+
+def _remove(path):
+    try:
+        os.remove(path)
+    except OSError:
+        pass
 
 
 # ---- old versions (_versions) ----

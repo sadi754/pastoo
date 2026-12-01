@@ -29,6 +29,9 @@ Restore from a backup on any PC, and small steps around it.
   longer takes the `Authorization` header with it.
 - Contract tests against a real local HTTP server for the files.ir API (answer shapes,
   paging, the download redirect, uploads, what headers go where).
+- **A big file's restore carries on** - a file that goes up in parts (.parts) keeps the parts
+  an interrupted restore already downloaded, and a leftover that does not check out is
+  downloaded again.
 - **One small download first** - restore and *Check the backup* try the download server with
   a tiny request before starting, so an expired certificate or no network is one clear
   message instead of a failed bundle halfway through.

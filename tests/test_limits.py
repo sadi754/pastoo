@@ -88,6 +88,68 @@ class Parts(Base):
         self.assertEqual(res["bad"], ["b/big.bin"])
         self.assertEqual(os.listdir(os.path.join(out, "b")), [])
 
+    def test_a_part_finished_before_is_not_downloaded_again(self):
+        self.run_backup()
+        state = self.store.load(self.job)
+        out = os.path.join(self.tmp, "out")
+        parts = self._parts()
+        os.makedirs(os.path.join(out, "b"))
+        tmp = os.path.join(out, "b", "big.bin.pastoo-restoring")
+        with open(tmp, "wb") as f:
+            f.write(parts[0]["data"])                    # an earlier restore got this far and stopped
+        downloads = self._watch_downloads()
+        res = restore.restore(self.job, state, self.dest, ["b/big.bin"], out)
+        self.dest.download = downloads.real
+        self.assertEqual(res["written"], 1)
+        self.assertEqual(downloads.ids, [e["id"] for e in parts[1:]])
+        with open(os.path.join(out, "b", "big.bin"), "rb") as f:
+            self.assertEqual(f.read(), BIG)
+
+    def test_a_part_cut_short_is_downloaded_again(self):
+        self.run_backup()
+        state = self.store.load(self.job)
+        out = os.path.join(self.tmp, "out")
+        parts = self._parts()
+        os.makedirs(os.path.join(out, "b"))
+        with open(os.path.join(out, "b", "big.bin.pastoo-restoring"), "wb") as f:
+            f.write(parts[0]["data"] + parts[1]["data"][:10])   # stopped in the middle of part002
+        downloads = self._watch_downloads()
+        res = restore.restore(self.job, state, self.dest, ["b/big.bin"], out)
+        self.dest.download = downloads.real
+        self.assertEqual(res["written"], 1)
+        self.assertEqual(downloads.ids, [e["id"] for e in parts[1:]])
+
+    def test_a_leftover_that_does_not_check_out_is_downloaded_again(self):
+        self.run_backup()
+        state = self.store.load(self.job)
+        out = os.path.join(self.tmp, "out")
+        parts = self._parts()
+        os.makedirs(os.path.join(out, "b"))
+        with open(os.path.join(out, "b", "big.bin.pastoo-restoring"), "wb") as f:
+            f.write(b"x" * sum(len(p["data"]) for p in parts))   # right size, wrong bytes
+        downloads = self._watch_downloads()
+        res = restore.restore(self.job, state, self.dest, ["b/big.bin"], out)
+        self.dest.download = downloads.real
+        self.assertEqual(res["written"], 1)
+        self.assertEqual(downloads.ids, [e["id"] for e in parts])   # everything, once more
+        with open(os.path.join(out, "b", "big.bin"), "rb") as f:
+            self.assertEqual(f.read(), BIG)
+
+    def _parts(self):
+        return sorted((e for e in self.dest.items.values()
+                       if e["type"] == "file" and e["name"].startswith("part")), key=lambda e: e["name"])
+
+    def _watch_downloads(self):
+        real = self.dest.download
+        ids = []
+
+        class Watch:
+            pass
+        watch = Watch()
+        watch.ids, watch.real = ids, real
+        self.dest.download = lambda eid: ids.append(eid) or real(eid)
+        return watch
+
     def test_changed_big_file_keeps_the_old_parts_as_a_version(self):
         self.run_backup()
         self.write("b/big.bin", BIG[::-1])
