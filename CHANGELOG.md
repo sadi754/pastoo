@@ -25,6 +25,10 @@ Restore from a backup on any PC, and small steps around it.
   the bundle count and the size next to it.
 - **A faster "Restore from files.ir" list** - the folders are looked into a few at a time
   instead of one after another.
+- **The API key stays with files.ir** - a download that redirects to the storage host no
+  longer takes the `Authorization` header with it.
+- Contract tests against a real local HTTP server for the files.ir API (answer shapes,
+  paging, the download redirect, uploads, what headers go where).
 - **One small download first** - restore and *Check the backup* try the download server with
   a tiny request before starting, so an expired certificate or no network is one clear
   message instead of a failed bundle halfway through.

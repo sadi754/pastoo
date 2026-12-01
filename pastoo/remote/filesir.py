@@ -12,6 +12,24 @@ from .base import Destination, RemoteError, mark_backups
 API = "https://my.files.ir/api/v1"
 
 
+class _NoKeyOnAnotherHost(urllib.request.HTTPRedirectHandler):
+    """Downloads redirect from my.files.ir to the storage host. The API key belongs to
+    my.files.ir and must not travel there; the redirect already carries its own signature."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        new = super().redirect_request(req, fp, code, msg, headers, newurl)
+        if new is None:
+            return None
+        if urllib.parse.urlsplit(newurl).netloc != urllib.parse.urlsplit(req.full_url).netloc:
+            for where in (new.headers, new.unredirected_hdrs):
+                for name in [n for n in where if n.lower() == "authorization"]:
+                    del where[name]
+        return new
+
+
+_OPENER = urllib.request.build_opener(_NoKeyOnAnotherHost)
+
+
 def load_key():
     key = keystore.files_ir_key()
     if not key:
@@ -38,7 +56,7 @@ class FilesIr(Destination):
         for wait in (5, 15, 30, 60, None):
             req = urllib.request.Request(API + path, data=data, headers=headers, method=method)
             try:
-                with urllib.request.urlopen(req, timeout=300) as r:
+                with _OPENER.open(req, timeout=300) as r:
                     content = r.read()
                     if raw:
                         return r.status, content
@@ -108,7 +126,7 @@ class FilesIr(Destination):
         req = urllib.request.Request(f"{API}/file-entries/{entry_id}",
                                      headers={"Authorization": "Bearer " + self.key})
         try:
-            with urllib.request.urlopen(req, timeout=60) as r:
+            with _OPENER.open(req, timeout=60) as r:
                 r.read(1)
         except urllib.error.HTTPError as e:
             raise RemoteError(f"the download server: HTTP {e.code}") from None
