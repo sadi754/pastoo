@@ -18,6 +18,8 @@ const FA = {
   "Choose a run to see what it backed up.": "یک اجرا را انتخاب کنید تا ببینید از چه چیزهایی بکاپ گرفته.",
   "What to restore from": "بازیابی از کجا", "Find a file or folder ...": "جستجوی فایل یا پوشه ...",
   "Loading ...": "در حال بارگذاری ...", "Tick the files or folders to get back.": "فایل‌ها یا پوشه‌هایی را که می‌خواهید برگردانید تیک بزنید.",
+  "Tick all": "تیک همه", "Untick all": "برداشتن همه", "Invert": "معکوس",
+  "{files} shown · {chosen} chosen": "{files} نمایش‌داده‌شده · {chosen} انتخاب‌شده",
   "Where they were": "سر جای خودشان", "Another folder": "یک پوشه‌ی دیگر", "e.g. D:\\Restored": "D:\\Restored",
   "Browse ...": "انتخاب ...", "Replace files that are already there": "جایگزینی فایل‌هایی که از قبل هستند",
   "otherwise they are skipped": "وگرنه رد می‌شوند", "Check the backup": "بررسی بکاپ",

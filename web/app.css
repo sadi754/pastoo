@@ -234,6 +234,10 @@ input.text:focus { outline: none; border-color: var(--accent); }
 .tree.pick .file .name { color: var(--text); }
 .tree.pick input[type=checkbox] { margin: 0; accent-color: var(--accent); }
 .tree.pick .note { color: var(--muted); padding: 6px 4px; }
+.pick-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 24px; }
+.pick-bar .muted { font-size: 12px; }
+.pick-actions { display: flex; gap: 6px; }
+.pick-bar .btn.small { margin-top: 0; }
 .tree .path { color: var(--muted); }
 .restore-side { display: flex; flex-direction: column; gap: 14px; }
 .sel-summary { padding: 10px 12px; border-radius: 10px; background: var(--panel-hi); color: var(--text-2); }

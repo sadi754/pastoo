@@ -70,6 +70,14 @@
     <div class="restore-split">
       <div class="restore-browser">
         <input class="text" id="restore-filter" placeholder="Find a file or folder ..." spellcheck="false">
+        <div class="pick-bar">
+          <span class="muted" id="pick-count"></span>
+          <span class="pick-actions">
+            <button class="btn small" id="pick-all">Tick all</button>
+            <button class="btn small" id="pick-none">Untick all</button>
+            <button class="btn small" id="pick-invert">Invert</button>
+          </span>
+        </div>
         <div class="tree pick" id="restore-tree"><div class="loading">Loading ...</div></div>
       </div>
       <aside class="restore-side">

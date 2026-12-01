@@ -865,7 +865,7 @@ function friendlyError(message) {
 // ---------- restore ----------
 
 const restore = { job: null, source: "latest", browse: null, files: [], tree: null, picked: new Set(),
-                  versions: new Map() };
+                  versions: new Map(), visible: new Set() };
 const fileSize = new Map();       // path -> bytes, for the selection summary
 
 function loadRestore() {
@@ -873,6 +873,8 @@ function loadRestore() {
   if (!job) return;
   restore.job = job;
   restore.picked.clear();
+  restore.visible.clear();
+  updatePickBar();
   $("restore-tree").replaceChildren(el("div", "loading", t("Loading ...")));
   send({ type: "browse", job });
 }
@@ -910,6 +912,8 @@ function showBrowse(m) {
 function chooseSource() {
   restore.source = $("restore-source").value;
   restore.picked.clear();
+  restore.visible.clear();
+  updatePickBar();
   if (restore.source === "latest") return setRestoreFiles(restore.browse.files);
   const id = Number(restore.source);
   if (restore.versions.has(id)) return setRestoreFiles(restore.versions.get(id));
@@ -984,10 +988,13 @@ function renderPickNode(node) {
 function renderPick() {
   const box = $("restore-tree");
   const q = $("restore-filter").value.trim().toLowerCase();
+  restore.visible.clear();
   box.replaceChildren();
   if (!restore.files.length) box.append(el("div", "note", t("Nothing in here.")));
-  else if (!q) box.append(renderPickNode(restore.tree));
-  else {
+  else if (!q) {
+    for (const [rel] of restore.files) restore.visible.add(rel);
+    box.append(renderPickNode(restore.tree));
+  } else {
     // folders whose own name matches (tick one = all its files), then matching files
     const folders = new Map();
     for (const [rel] of restore.files) {
@@ -1004,10 +1011,14 @@ function renderPick() {
     for (const [path, rels] of [...folders.entries()].slice(0, 50)) {
       const row = el("label", "file");
       const total = rels.reduce((sum, r) => sum + fileSize.get(r), 0);
+      for (const r of rels) restore.visible.add(r);
       row.append(checkbox(rels), el("span", "dir", path), el("span", "size", `${plural(rels.length, "file")} · ${size(total)}`));
       box.append(row);
     }
-    for (const [rel, bytes] of hits.slice(0, 300)) box.append(fileRow(rel.split("/").pop(), rel, bytes, true));
+    for (const [rel, bytes] of hits.slice(0, 300)) {
+      restore.visible.add(rel);
+      box.append(fileRow(rel.split("/").pop(), rel, bytes, true));
+    }
     if (!folders.size && !hits.length) box.append(el("div", "note", t("Nothing matches.")));
     else if (hits.length > 300 || folders.size > 50) box.append(el("div", "note", t("More match - type more of the name.")));
   }
@@ -1030,6 +1041,25 @@ function updateSummary() {
     : t("Tick the files or folders to get back.");
   $("restore-go").disabled = !n || !!run || !!task;
   $("restore-go").textContent = n ? t("Restore {files}", { files: plural(n, "file") }) : t("Restore");
+  updatePickBar();
+}
+
+// the counter above the tree and the three tick buttons - they act on what the filter shows
+function updatePickBar() {
+  const shown = restore.visible.size;
+  const chosen = shown ? [...restore.visible].filter((r) => restore.picked.has(r)).length : 0;
+  $("pick-count").textContent = shown ? t("{files} shown · {chosen} chosen", { files: plural(shown, "file"), chosen: plural(chosen, "file") }) : "";
+  for (const id of ["pick-all", "pick-none", "pick-invert"]) $(id).disabled = !shown || !!run || !!task;
+}
+
+function pickAction(mode) {
+  for (const r of restore.visible) {
+    if (mode === "all") restore.picked.add(r);
+    else if (mode === "none") restore.picked.delete(r);
+    else if (restore.picked.has(r)) restore.picked.delete(r);
+    else restore.picked.add(r);
+  }
+  refreshChecks();
 }
 
 function showLastCheck(c) {
@@ -1085,6 +1115,9 @@ function showTaskResult(done) {
 $("restore-job").onchange = () => loadRestore();
 $("restore-source").onchange = () => chooseSource();
 $("restore-filter").oninput = () => renderPick();
+$("pick-all").onclick = () => pickAction("all");
+$("pick-none").onclick = () => pickAction("none");
+$("pick-invert").onclick = () => pickAction("invert");
 $("restore-folder").oninput = () => { document.querySelector("input[name=restore-to][value=other]").checked = true; };
 $("restore-browse").onclick = async () => {
   if (!(window.pywebview && window.pywebview.api)) {
