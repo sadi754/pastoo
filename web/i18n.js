@@ -158,6 +158,8 @@ const FA = {
   "The files are back. Check that the rest of the backup can be restored too?":
     "فایل‌ها برگشتند. بررسی می‌کنید که بقیه‌ی بکاپ هم قابل بازیابی باشد؟",
   "Verify the backup now": "همین حالا بکاپ را بررسی کن",
+  "{percent}% · {done} of {size} · {i} / {bundles}": "{percent}٪ · {done} از {size} · {i} / {bundles}",
+  "{i} / {bundles}": "{i} / {bundles}",
   " {n} files were already there and skipped - tick \"Replace\" to overwrite.": " {n} فایل از قبل بود و رد شد - برای جایگزینی «جایگزینی» را تیک بزنید.",
   " {files} FAILED the check and were not written: {which}": " {files} در بررسی رد شد و نوشته نشد: {which}",
   "All {files} in {bundles} are fine.": "همه‌ی {files} در {bundles} سالم‌اند.", "Stopped.": "متوقف شد.",

@@ -76,7 +76,7 @@ def restore(job, state, dest, rels, to_dir, overwrite=False, emit=lambda kind, m
             for rel in failed:
                 emit("bad", f"   CHECK FAILED, not written: {rel}", rel=rel)
             emit("bundle", f"[{n}/{total}] {key}  (in parts)" if u.get("parts") else f"[{n}/{total}] {key}  ({count} files)",
-                 key=key, files=1 if u.get("parts") else count)
+                 key=key, files=1 if u.get("parts") else count, bytes=u.get("size", 0))
     return {"written": written, "skipped": skipped, "bad": bad}
 
 

@@ -247,6 +247,7 @@ input.text:focus { outline: none; border-color: var(--accent); }
 .radio input { margin-top: 3px; accent-color: var(--accent); }
 .folder-row { display: flex; gap: 6px; margin-inline-start: 22px; }
 .task .log { max-height: 160px; }
+.task .progress-numbers { font-size: 12px; margin: 4px 0 6px; min-height: 16px; }
 .intro { margin: 0 0 10px; line-height: 1.5; }
 #verify-last { margin-bottom: 4px; }
 #verify-last.bad { color: var(--bad); }

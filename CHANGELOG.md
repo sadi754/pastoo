@@ -21,6 +21,8 @@ Restore from a backup on any PC, and small steps around it.
 - **Check the rest right after a restore** - a restored backup offers *Verify the backup
   now*, and *Check the backup* works on a PC that never backed that job up (it reads
   `_backup.json`).
+- **Restore progress in percent** - the restore bar moves with the bytes downloaded, with
+  the bundle count and the size next to it.
 - **One small download first** - restore and *Check the backup* try the download server with
   a tiny request before starting, so an expired certificate or no network is one clear
   message instead of a failed bundle halfway through.

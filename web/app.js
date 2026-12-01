@@ -1126,7 +1126,17 @@ function renderTask() {
     box.hidden = !mine;
     if (!mine) continue;
     $(`${kind}-result`).hidden = true;
-    box.querySelector(".bar i").style.width = task.total ? `${(100 * task.i) / task.total}%` : "0";
+    const fraction = task.bytes_total ? (task.bytes_done || 0) / task.bytes_total
+      : task.total ? task.i / task.total : 0;
+    box.querySelector(".bar i").style.width = `${Math.min(100, 100 * fraction)}%`;
+    const numbers = box.querySelector(".progress-numbers");
+    if (numbers) {
+      numbers.textContent = kind === "restore" && task.bytes_total
+        ? t("{percent}% · {done} of {size} · {i} / {bundles}", {
+            percent: Math.min(100, Math.round(100 * fraction)), done: size(task.bytes_done || 0),
+            size: size(task.bytes_total), i: task.i, bundles: plural(task.total, "bundle") })
+        : task.total ? t("{i} / {bundles}", { i: task.i, bundles: plural(task.total, "bundle") }) : "";
+    }
     const log = box.querySelector(".log");
     log.textContent = taskLines.join("\n");
     log.scrollTop = log.scrollHeight;

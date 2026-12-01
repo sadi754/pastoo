@@ -180,6 +180,21 @@ class RestoreTest(Base):
         res = self.wait()
         self.assertEqual((res["status"], res["bundles"], res["files"]), ("ok", 3, 4))
 
+    def test_restore_reports_how_much_is_done(self):
+        self.backup()
+        seen = []
+        self.service.listeners.append(lambda m: seen.extend([m["task"]] if m.get("type") == "task" else []))
+        rels = [f[0] for f in self.service.browse("t")["files"]]
+        self.wait(self.service.start_restore("t", "latest", rels, self.out))
+        progress = [t for t in seen if t.get("kind") == "restore" and t.get("bytes_total")]
+        self.assertTrue(progress)
+        total = progress[0]["bytes_total"]
+        self.assertGreater(total, 0)
+        done = [t["bytes_done"] for t in progress if t.get("bytes_done")]
+        self.assertEqual(done, sorted(done))                       # never goes backwards (4 at a time)
+        self.assertEqual(done[-1], total)                          # all of it, once every bundle is in
+        self.assertEqual(progress[0]["total"], 3)
+
     def test_root_info_for_the_restore_picker(self):
         self.backup()
         self.assertEqual(self.service.root_info("T backup"), {"files": 4, "size": 30 + 30 + 120 + 1})

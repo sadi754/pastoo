@@ -531,7 +531,12 @@ class BackupService:
         self._publish({"type": "task", "task": dict(self.task), "line": msg})
 
     def _task_emit(self, kind, msg, **data):
-        self._task_line(msg, **({"i": self.task["i"] + 1} if kind == "bundle" else {}))
+        update = {}
+        if kind == "bundle":
+            update["i"] = self.task["i"] + 1
+            if isinstance(data.get("bytes"), int):     # how much of the restore is done
+                update["bytes_done"] = self.task.get("bytes_done", 0) + data["bytes"]
+        self._task_line(msg, **update)
 
     def _download_preflight(self, state):
         """One small download before a restore or check: a bad certificate, no network or a
@@ -559,7 +564,8 @@ class BackupService:
                     raise ValueError(f"not in the backup: {unknown[0]}")
                 by_unit = restore_mod.plan(state, rels)
                 self._task_line(f"== restore {len(rels)} files from the latest backup ({len(by_unit)} bundles) into {to}",
-                                total=len(by_unit))
+                                total=len(by_unit), bytes_done=0,
+                                bytes_total=sum(state["units"][k]["size"] for k in by_unit))
                 res = restore_mod.restore(job, state, self.destination_factory(), rels, to, overwrite=overwrite,
                                           emit=self._task_emit)
             else:
