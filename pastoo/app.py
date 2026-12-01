@@ -72,7 +72,17 @@ def tray_listener(tray, refresh):
         if message["type"] == "job":
             refresh()
             return
-        if message["type"] != "run":        # "task" (restore / verify), "usage": nothing for the tray
+        if message["type"] == "task":       # restore / check: a notification when it is over
+            task = message["task"]
+            if task.get("phase") == "done" and task.get("kind") == "restore":
+                result = task.get("result") or {}
+                if result.get("status") == "ok":
+                    tray.notify(t("Restore finished"), t("{name}: {files} files back in {to}", name=task["name"],
+                                                         files=result.get("written", 0), to=result.get("to", "")))
+                else:
+                    tray.notify(t("Restore failed"), f"{task['name']}: {result.get('error') or t('see the log')}")
+            return
+        if message["type"] != "run":        # "usage": nothing for the tray
             return
         run_info = message["run"]
         if run_info["phase"] != "done":

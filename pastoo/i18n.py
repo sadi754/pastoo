@@ -19,6 +19,8 @@ FA = {
     "{n} days ago": "{n} روز پیش",
     "Backup finished": "بکاپ تمام شد", "{name}: {bundles} bundles, {sent} uploaded": "{name}: {bundles} بسته، {sent} آپلود شد",
     "Backup failed": "بکاپ ناموفق بود", "see the log": "لاگ را ببینید",
+    "Restore finished": "بازیابی تمام شد", "{name}: {files} files back in {to}":
+        "{name}: {files} فایل در {to} برگشتند", "Restore failed": "بازیابی ناموفق بود",
     "Automatic backup waits for you": "بکاپ خودکار منتظر شماست",
     "{name}: {why}. Open Pastoo, look at the changes, then press Back up now.":
         "{name}: {why}. Pastoo را باز کنید، تغییرات را ببینید و بعد «همین حالا بکاپ بگیر» را بزنید.",

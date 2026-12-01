@@ -154,6 +154,13 @@ class RestoreTest(Base):
         self.assertEqual(res["status"], "failed")
         self.assertIn("no network", res["error"])
 
+    def test_root_info_for_the_restore_picker(self):
+        self.backup()
+        self.assertEqual(self.service.root_info("T backup"), {"files": 4, "size": 30 + 30 + 120 + 1})
+        self.assertEqual(self.service.root_info("no such folder"), {"files": 0, "size": 0})
+        with self.assertRaises(ValueError):
+            self.service.root_info('bad/name')
+
     def test_bundles_are_downloaded_at_the_same_time(self):
         self.backup()
         real = self.dest.download

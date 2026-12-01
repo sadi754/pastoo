@@ -209,22 +209,27 @@ class ServiceTest(unittest.TestCase):
     def test_tray_listener_takes_every_event(self):
         class FakeTray:
             def __init__(self):
-                self.shown, self.notes = [], []
+                self.shown, self.notes, self.texts = [], [], []
 
             def show(self, *args):
                 self.shown.append(args[0])
 
             def notify(self, title, text):
                 self.notes.append(title)
+                self.texts.append(text)
 
         tray = FakeTray()
         self.service.listeners.append(app.tray_listener(tray, lambda: tray.show("refreshed")))
         with self.assertNoLogs("pastoo.service", "ERROR"):
             self.assertEqual(self.backup()["status"], "ok")
             self.service._publish({"type": "task", "task": {"phase": "done"}, "line": ""})
+            self.service._publish({"type": "task", "task": {"kind": "restore", "phase": "done", "name": "Test",
+                                                            "result": {"status": "ok", "written": 3, "to": "D:\\Out"}},
+                                   "line": ""})
             self.service._publish({"type": "usage", "usage": {"used": 1, "total": 2}})
         self.assertIn("running", tray.shown)
-        self.assertEqual(tray.notes, ["Backup finished"])
+        self.assertEqual(tray.notes, ["Backup finished", "Restore finished"])
+        self.assertIn("D:\\Out", tray.texts[-1])
 
 
 if __name__ == "__main__":

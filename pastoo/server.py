@@ -25,7 +25,7 @@ Window -> app, Restore page:
 Window -> app, Settings page (see _handle_settings):
                 {"type": "settings"}, {"type": "measure", "job": form, "ref"}, {"type": "save_job", "job": form},
                 {"type": "remove_job", "id"}, {"type": "save_app", "app": {...}}, {"type": "set_key", "key"},
-                {"type": "test_key"}
+                {"type": "test_key"}, {"type": "root_info", "root": name}   files and size of that folder
 """
 import asyncio
 import contextlib
@@ -231,7 +231,7 @@ class WebServer:
                 self._send(queue, {"type": "error", "message": why})
 
     _SETTINGS = ("settings", "measure", "save_job", "remove_job", "save_app", "set_key", "test_key",
-                 "usage", "list_roots", "restore_from", "adopt_job")
+                 "usage", "list_roots", "restore_from", "adopt_job", "root_info")
 
     async def _handle_settings(self, queue, kind, message):
         """The Settings page. Changes answer with {"type": "saved", "what"} or an error, then
@@ -255,6 +255,15 @@ class WebServer:
                     self._send(queue, {"type": "list_roots", "roots": roots})
                 except RemoteError as e:
                     self._send(queue, {"type": "list_roots", "roots": [], "error": str(e)})
+                return
+            if kind == "root_info" and isinstance(message.get("root"), str):
+                root = message["root"]
+                try:
+                    info = await asyncio.to_thread(self.service.root_info, root)
+                except RemoteError as e:
+                    self._send(queue, {"type": "root_info", "root": root, "error": str(e)})
+                    return
+                self._send(queue, {"type": "root_info", "root": root, **info})
                 return
             if kind == "restore_from" and isinstance(message.get("root"), str):
                 job = await asyncio.to_thread(self.service.add_restore_job, message["root"])

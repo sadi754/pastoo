@@ -12,6 +12,10 @@ Restore from a backup on any PC, and small steps around it.
   everything again.
 - **Tick all / Untick all / Invert** in the restore tree, with a count of what is shown and
   chosen; they act on what the filter shows.
+- **The Restore-from picker shows the size** of the folder you choose - how many files and
+  how big its latest backup is (read for the chosen folder only).
+- **A tray notification when a restore finishes** - how many files went back and where, or
+  that it failed.
 - **One small download first** - restore and *Check the backup* try the download server with
   a tiny request before starting, so an expired certificate or no network is one clear
   message instead of a failed bundle halfway through.

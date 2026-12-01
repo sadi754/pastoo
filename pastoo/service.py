@@ -82,7 +82,8 @@ class BackupService:
         self._cancel = threading.Event()
         self._busy = threading.Lock()   # one backup / restore / verify at a time (in this app)
         self._versions = collections.OrderedDict()     # version id -> downloaded bytes (a few, for browsing)
-        self._manifest_cache = {}   # job id -> (manifest id, state), so browse and restore read it once
+        self._manifest_cache = {}   # job id -> (manifest id, state, settings), so browse and restore read it once
+        self._root_cache = {}       # the same by folder name, for the Restore-from picker
 
     # ---- status ----
 
@@ -452,6 +453,18 @@ class BackupService:
             "bundles": len(state["units"]),
             "last_check": check,
         }
+
+    def root_info(self, root_name):
+        """How many files and bytes a folder on the destination holds - for the Restore-from
+        picker, for the folder chosen there (reading its _backup.json, once per session)."""
+        name = (root_name or "").strip()
+        if not name or len(name) > 100 or any(c in name for c in '/\\:*?"<>|'):
+            raise ValueError("that folder name does not look right")
+        job = jobs_mod.Job(id=name, name=name, source="", remote_root=name, restore_only=True)
+        state = manifest.fetch(job, self.destination_factory(), cache=self._root_cache)
+        if not state:
+            return {"files": 0, "size": 0}
+        return {"files": len(state["files"]), "size": sum(f["size"] for f in state["files"].values())}
 
     def _version(self, job, version_id):
         state = self._restore_state(job)

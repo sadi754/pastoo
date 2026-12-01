@@ -770,8 +770,15 @@ function showRestoreRoots(m) {
   if (m.error) note.textContent = tMsg(m.error);
   else if (!restorable.length) note.textContent = t("No Pastoo backups on this account yet.");
   else note.textContent = "";
+  refreshRootInfo();               // how many files and how big the chosen folder is
 }
 
+function refreshRootInfo() {
+  const name = $("restore-roots").value;
+  if (name) send({ type: "root_info", root: name });
+}
+
+$("restore-roots").onchange = () => refreshRootInfo();
 $("restore-roots-refresh").onclick = () => loadRestoreRoots();
 $("restore-from").onclick = () => {
   const name = $("restore-roots").value;
@@ -1250,6 +1257,10 @@ function connect() {
       if (m.job === restore.job && restore.source === String(m.id)) setRestoreFiles(m.files);
     } else if (m.type === "usage") {
       showUsage(m.usage);
+    } else if (m.type === "root_info") {
+      const o = [...$("restore-roots").options].find((x) => x.value === m.root);
+      if (o && typeof m.files === "number") o.textContent = `${m.root} · ${plural(m.files, "file")} · ${size(m.size)}`;
+      else if (o && m.error) $("restore-roots-note").textContent = tMsg(m.error);
     } else if (m.type === "list_roots") {
       showRestoreRoots(m);
     } else if (m.type === "restore_from") {
