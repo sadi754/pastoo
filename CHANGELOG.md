@@ -32,6 +32,9 @@ Restore from a backup on any PC, and small steps around it.
 - **A big file's restore carries on** - a file that goes up in parts (.parts) keeps the parts
   an interrupted restore already downloaded, and a leftover that does not check out is
   downloaded again.
+- **A clear message for a backup from a newer Pastoo** - a `_backup.json` written by a newer
+  version says so ("update Pastoo to open it") instead of a bare format number, in English
+  and Persian.
 - **Old versions kept to plan, even for a job that stopped changing** - retention is now
   enforced on the next run too (even when nothing changed, or after lowering keep_versions /
   keep_days), and empty `_versions` folders left behind by an interrupted backup are cleaned

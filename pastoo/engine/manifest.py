@@ -45,8 +45,12 @@ def read(job, dest, cache=None):
         if hit and hit[0] == manifest_id:
             return hit[1], hit[2]
     data = json.loads(dest.download(manifest_id))
-    if data.get("format") != FORMAT:
-        raise ValueError(f"{job.manifest_name} has format {data.get('format')}, this version reads {FORMAT}")
+    fmt = data.get("format")
+    if fmt != FORMAT:
+        if isinstance(fmt, int) and fmt > FORMAT:       # a backup made by a newer Pastoo
+            raise ValueError(f"{job.manifest_name} was written by a newer Pastoo (format {fmt}); "
+                             f"this Pastoo reads format {FORMAT} - update Pastoo to open it")
+        raise ValueError(f"{job.manifest_name} has format {fmt}; this Pastoo reads format {FORMAT}")
     state = empty()
     state.update(root_id=root, manifest_id=manifest_id,
                  index_id=int(entries[job.index_name]["id"]) if job.index_name in entries else None,

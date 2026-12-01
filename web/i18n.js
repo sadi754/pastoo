@@ -211,6 +211,8 @@ const FA_PATTERNS = [
   [/^the folder on files\.ir is used by "(.*)" already$/, "این پوشه روی files.ir را «$1» استفاده می‌کند"],
   [/^files\.ir did not accept this key: (.*)$/s, "files.ir این کلید را قبول نکرد: $1"],
   [/^Something went wrong: (.*)$/s, "مشکلی پیش آمد: $1"], [/^Could not look for changes: (.*)$/s, "جستجوی تغییرات ممکن نشد: $1"],
+  [/^_backup\.json was written by a newer Pastoo \(format (\d+)\); this Pastoo reads format (\d+) - update Pastoo to open it$/,
+   (m, a, b) => `_backup.json با نسخه‌ی جدیدتری از Pastoo نوشته شده (format ${num(+a)}؛ این Pastoo format ${num(+b)} را می‌خواند) - برای باز کردنش Pastoo را به‌روز کنید`],
   [/^Could not open that old version: (.*)$/s, "باز کردن آن نسخه‌ی قبلی ممکن نشد: $1"],
   [/^the folder (.*) isn't there - is its drive connected\?$/s, "پوشه‌ی $1 وجود ندارد - درایوش وصل است؟"],
   [/^(\d+) of (\d+) files deleted$/, (m, a, b) => `${num(+a)} فایل از ${num(+b)} فایل پاک شده`],

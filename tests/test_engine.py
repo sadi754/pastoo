@@ -382,6 +382,15 @@ class Recovery(Base):
         self.assertIsNone(res)                            # nothing to upload
         self.assertEqual(self.store.load(self.job)["versions"], before["versions"])
 
+    def test_a_manifest_from_a_newer_pastoo_says_to_update(self):
+        self.run_backup()
+        entry = next(e for e in self.dest.items.values() if e["name"] == "_backup.json")
+        entry["data"] = json.dumps({"format": manifest.FORMAT + 1}).encode()
+        with self.assertRaises(ValueError) as cm:
+            manifest.fetch(self.job, self.dest)
+        self.assertIn("a newer Pastoo", str(cm.exception))
+        self.assertIn("update Pastoo", str(cm.exception))
+
     def test_failed_bundle_is_retried_and_reported_next_time(self):
         self.run_backup()
         self.write("a/one.txt", "x")
