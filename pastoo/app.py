@@ -7,6 +7,7 @@ import sys
 import threading
 import time
 import urllib.request
+import webbrowser
 
 from . import VERSION, autostart, logs, paths, winutil
 from .i18n import t
@@ -39,10 +40,15 @@ class WindowProcess:
         """Open the window, or bring it to the front."""
         with self._lock:
             if self._process and self._process.poll() is None:
-                for hwnd in winutil.windows_of(self._process.pid):
+                windows = winutil.windows_of(self._process.pid)
+                for hwnd in windows:
                     winutil.bring_to_front(hwnd)
+                if not windows:         # it gave up on its native window and opened the browser instead
+                    webbrowser.open(self.url)
                 return
-            self._process = subprocess.Popen([*_self_command(), "--window", self.url], cwd=paths.BUNDLE)
+            # Not the program's own folder: with that as the working directory pythonnet's .NET
+            # Framework loader cannot resolve its runtime assembly (the program's DLLs win).
+            self._process = subprocess.Popen([*_self_command(), "--window", self.url], cwd=paths.DATA_DIR)
 
     def close(self):
         with self._lock:
@@ -101,6 +107,16 @@ def tray_listener(tray, refresh):
     return on_event
 
 
+def _exit_watchdog(seconds):
+    """Last resort: if stopping hangs (a thread that will not end, a download that never
+    times out), leave anyway - an app that cannot be closed is worse than a lost write."""
+    def hit():
+        time.sleep(seconds)
+        log.error("Pastoo did not stop in %s s - exiting hard", seconds)
+        os._exit(1)
+    threading.Thread(target=hit, name="exit-watchdog", daemon=True).start()
+
+
 def run(minimized=False, debug=False):
     logs.setup("app.log", debug)
     winutil.enable_dpi_awareness()
@@ -121,8 +137,8 @@ def run(minimized=False, debug=False):
     tray = Tray(on_open=window.open,
                 on_backup=lambda: service.start(service.jobs()[0].id),
                 can_back_up=lambda: service.run is None and bool(service.jobs()),
-                may_exit=lambda: not any(j.schedule != "off" for j in service.jobs()) or winutil.ask(
-                    "Pastoo", t("Automatic backups don't run while Pastoo is closed.\n\nExit anyway?")))
+                # only "no automatic backups" may exit straight away; the rest ask a second time in the menu
+                may_exit=lambda: not any(j.schedule != "off" for j in service.jobs()))
     stopping = threading.Event()
 
     def refresh():
@@ -177,10 +193,13 @@ def run(minimized=False, debug=False):
     finally:
         log.info("Pastoo exiting")
         stopping.set()
+        _exit_watchdog(45)
         service.stop()      # a running backup stops and saves; the next run continues it
         service.wait_idle(timeout=15)
+        log.info("Backup stopped - closing the window and the local server")
         server.stop()
         window.close()
+        log.info("Pastoo stopped")
         try:
             os.remove(paths.INSTANCE_FILE)
         except OSError:

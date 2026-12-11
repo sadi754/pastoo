@@ -1,6 +1,7 @@
 """System tray icon: the backup's health as a colour, a status line on hover,
 and a small menu."""
 import logging
+import threading
 import time
 
 import pystray
@@ -34,9 +35,17 @@ class _Icon(pystray.Icon):
 
 
 class Tray:
+    """The menu is the only UI: a Windows message box opened from the tray menu is not
+    reliable (it can come up without focus and swallow the clicks), so "Exit" asks a
+    second time through the menu itself."""
+
+    CONFIRM_SECONDS = 30                # how long a second "Exit" click counts as yes
+
     def __init__(self, on_open, on_backup, can_back_up, may_exit=lambda: True):
         self._size = winutil.small_icon_size()
         self._health = None
+        self._may_exit = may_exit       # True: this may exit without asking
+        self._armed = 0.0               # when Exit was clicked the first time
         self._icon = _Icon(
             "Pastoo",
             icon=icons.icon(self._size, "ok"),
@@ -46,7 +55,8 @@ class Tray:
                 pystray.MenuItem(lambda _: t("Open Pastoo"), lambda: on_open(), default=True),  # also a left-click
                 pystray.MenuItem(lambda _: t("Back up now"), lambda: on_backup(), enabled=lambda _: can_back_up()),
                 pystray.Menu.SEPARATOR,
-                pystray.MenuItem(lambda _: t("Exit"), lambda: may_exit() and self.stop()),
+                pystray.MenuItem(lambda _: t("Exit anyway") if self._armed else t("Exit"),
+                                 lambda: self.exit_chosen()),
             ),
         )
 
@@ -56,6 +66,34 @@ class Tray:
 
     def stop(self):
         self._icon.stop()
+
+    def exit_chosen(self):
+        """Exit in the menu was clicked. When an automatic backup is set up, the first click
+        only warns (and the item becomes "Exit anyway"); a second click within
+        CONFIRM_SECONDS exits. The icon is stopped from another thread, once this menu
+        callback has returned - pystray's message loop has to see that message."""
+        allowed = True
+        try:
+            allowed = bool(self._may_exit())
+        except Exception:                       # a check that fails must not trap the app
+            log.exception("Checking before exiting failed - exiting")
+        if not allowed:
+            if self._armed and time.time() - self._armed < self.CONFIRM_SECONDS:
+                allowed = True
+            else:
+                self._armed = time.time()
+                log.info("Exit chosen once - warning about automatic backups")
+                self._icon.notify(t("Automatic backups don't run while Pastoo is closed.\n\n"
+                                    "Click Exit again within 30 seconds to quit."), "Pastoo")
+                self._icon.update_menu()
+                return
+        log.info("Exit chosen: exiting")
+        threading.Thread(target=self._stop_soon, name="tray-exit", daemon=True).start()
+
+    def _stop_soon(self):
+        time.sleep(0.3)                         # the menu callback and its menu refresh finish first
+        self._icon.stop()
+        log.info("Tray icon stopped")
 
     def show(self, health, detail):
         """health and detail as BackupService.health() gives them."""

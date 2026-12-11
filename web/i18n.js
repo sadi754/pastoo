@@ -67,6 +67,32 @@ const FA = {
   "On files.ir": "روی files.ir", "Old versions": "نسخه‌های قبلی", "Review changes": "دیدن تغییرات",
   "Check for changes": "بررسی تغییرات", "Recent runs": "اجراهای اخیر",
 
+  // ---- sync with the other PC ----
+  "Sync with the other PC": "هم‌زمان‌سازی با سیستم دیگر", "Sync": "هم‌زمان‌سازی",
+  "Sync {name}": "هم‌زمان‌سازی {name}",
+  "Looking at what changed on the other PC ...": "در حال بررسی تغییرات سیستم دیگر ...",
+  "Working ...": "در حال کار ...",
+  "The sync failed: {error}": "هم‌زمان‌سازی ناموفق بود: {error}",
+  "{written} file(s) brought in, {sending} change(s) here wait for the next backup":
+    "{written} فایل گرفته شد، {sending} تغییر این سیستم منتظر بکاپ بعدی است",
+  "{files} brought in from the other PC.": "{files} از سیستم دیگر گرفته شد.",
+  "{n} change(s) only here are left alone; the next backup sends them.":
+    "{n} تغییر فقط در این سیستم است و دست نخورد؛ بکاپ بعدی آن‌ها را می‌فرستد.",
+  "This folder is already the same as the other PC.": "این پوشه از قبل با سیستم دیگر یکسان است.",
+  "{n} file(s) changed on both PCs - nothing was overwritten:":
+    "{n} فایل در هر دو سیستم عوض شده - هیچ‌چیز بازنویسی نشد:",
+  "Keep this PC's copies (the next backup sends them), or take the other PC's copies (this PC's are kept next to it under a \"conflict\" name).":
+    "نسخه‌های این سیستم بمانند (بکاپ بعدی می‌فرستد)، یا نسخه‌های سیستم دیگر گرفته شوند (نسخهٔ این سیستم با نام «conflict» کنارش نگه داشته می‌شود).",
+  "Keep this PC's copies": "نسخه‌های این سیستم بمانند",
+  "Take the other PC's copies": "نسخه‌های سیستم دیگر گرفته شوند",
+  "Synced": "هم‌زمان شد", "Sync failed": "هم‌زمان‌سازی ناموفق",
+  "{files} brought in": "{files} آورده شد", "{n} deleted here": "{n} در این سیستم پاک شد",
+  "{n} file(s) were deleted on the other PC - nothing was deleted here yet:":
+    "{n} فایل در سیستم دیگر پاک شده - هنوز چیزی در این سیستم پاک نشده:",
+  "Delete them on this PC too": "این‌ها را در این سیستم هم پاک کن",
+  "The folder dialog needs Pastoo's own window. Type or paste the full path instead:":
+    "دیالوگ انتخاب پوشه فقط در پنجرهٔ خود Pastoo کار می‌کند. مسیر کامل را تایپ یا جای‌گذاری کنید:",
+
   // ---- app.js ----
   "never": "هرگز", "just now": "همین الان", "{n} min ago": "{n} دقیقه پیش", "{n} h ago": "{n} ساعت پیش", "{n} days ago": "{n} روز پیش",
   "Done": "انجام شد", "No changes": "بدون تغییر", "Failed": "ناموفق", "Stopped": "متوقف شد", "Running": "در حال اجرا",

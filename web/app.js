@@ -59,6 +59,17 @@ const STATUS_TEXT = { ok: "Done", nothing: "No changes", failed: "Failed", cance
                       held: "Waited for OK" };
 const statusText = (status) => (STATUS_TEXT[status] ? t(STATUS_TEXT[status]) : status);
 
+// Windows' folder dialog through the app's own window; in a plain browser (the window could not
+// start) there is no such dialog, so the path is asked for in a prompt instead of a dead end
+async function pickFolder(start) {
+  if (window.pywebview && window.pywebview.api && window.pywebview.api.pick_folder) {
+    return await window.pywebview.api.pick_folder(start || "");
+  }
+  const typed = window.prompt(
+    t("The folder dialog needs Pastoo's own window. Type or paste the full path instead:"), start || "");
+  return typed ? typed.trim() : null;
+}
+
 // ---------- the change tree (preview and history) ----------
 
 function newNode() { return { dirs: new Map(), files: [], counts: { new: 0, changed: 0, deleted: 0 } }; }
@@ -220,6 +231,91 @@ $("preview-backup").onclick = () => {
   closePreview();
 };
 
+// ---------- sync with the other PC ----------
+
+let syncJob = null;
+
+function openSync(jobId) {
+  syncJob = jobId;
+  $("sync-title").textContent = t("Sync {name}", { name: cards.get(jobId).job.name });
+  $("sync-sub").textContent = t("Looking at what changed on the other PC ...");
+  $("sync-foot").textContent = "";
+  $("sync-body").replaceChildren(el("div", "loading", t("Looking at what changed on the other PC ...")));
+  $("sync").hidden = false;
+  syncRun({});
+}
+
+function closeSync() { $("sync").hidden = true; syncJob = null; }
+
+function syncRun(opts) {
+  $("sync-foot").textContent = "";
+  $("sync-body").replaceChildren(el("div", "loading", t("Working ...")));
+  $("sync-sub").textContent = t("Working ...");
+  send({ type: "sync", job: syncJob, ...opts });
+}
+
+$("sync-close").onclick = closeSync;
+$("sync-cancel").onclick = closeSync;
+$("sync").onclick = (e) => { if (e.target === $("sync")) closeSync(); };
+
+function syncList(body, title, rels) {
+  body.append(el("div", "", title));
+  const list = el("ul", "sync-list");
+  for (const rel of rels.slice(0, 20)) list.append(el("li", "", rel));
+  if (rels.length > 20) list.append(el("li", "muted", `... ${rels.length - 20} more`));
+  body.append(list);
+}
+
+function showSyncResult(done) {
+  if (syncJob !== done.job || $("sync").hidden) return;
+  const r = done.result || {};
+  const body = $("sync-body");
+  body.replaceChildren();
+  $("sync-foot").textContent = "";
+  if (r.error) {
+    $("sync-sub").textContent = "";
+    body.append(el("div", "result failed", t("The sync failed: {error}", { error: tMsg(friendlyError(r.error)) })));
+    return;
+  }
+  $("sync-sub").textContent = t("{written} file(s) brought in, {sending} change(s) here wait for the next backup",
+    { written: r.written || 0, sending: r.to_send_count || 0 });
+  if (r.written) {
+    body.append(el("div", "result ok", t("{files} brought in from the other PC.",
+      { files: plural(r.written, "file") })));
+  }
+  if (r.to_send_count) {
+    body.append(el("div", "muted", t("{n} change(s) only here are left alone; the next backup sends them.",
+      { n: r.to_send_count })));
+  }
+  if (!r.written && !r.to_send_count && !r.conflict_count && !r.deleted_remote_count) {
+    body.append(el("div", "result ok", t("This folder is already the same as the other PC.")));
+  }
+
+  if (r.conflict_count) {
+    const box = el("div", "sync-block");
+    syncList(box, t("{n} file(s) changed on both PCs - nothing was overwritten:", { n: r.conflict_count }), r.conflicts.map((c) => c[0]));
+    box.append(el("div", "muted", t("Keep this PC's copies (the next backup sends them), or take the other PC's copies (this PC's are kept next to it under a \"conflict\" name).")));
+    const row = el("div", "actions");
+    const mine = el("button", "btn", t("Keep this PC's copies"));
+    mine.onclick = () => syncRun({ resolution: "mine" });
+    const theirs = el("button", "btn", t("Take the other PC's copies"));
+    theirs.onclick = () => syncRun({ resolution: "theirs" });
+    row.append(mine, theirs);
+    box.append(row);
+    body.append(box);
+  }
+
+  if (r.deleted_remote_count) {
+    const box = el("div", "sync-block");
+    syncList(box, t("{n} file(s) were deleted on the other PC - nothing was deleted here yet:",
+      { n: r.deleted_remote_count }), r.deleted_remote);
+    const del = el("button", "btn danger", t("Delete them on this PC too"));
+    del.onclick = () => syncRun({ delete_remote: true });
+    box.append(del);
+    body.append(box);
+  }
+}
+
 // ---------- dashboard ----------
 
 function card(job) {
@@ -244,6 +340,7 @@ function card(job) {
       send({ type: "check", job: job.id });
     };
     node.querySelector(".review").onclick = () => openPreview(job.id);
+    node.querySelector(".sync").onclick = () => openSync(job.id);
     node.querySelector(".stop").onclick = () => {
       node.querySelector(".stop").disabled = true;
       send({ type: "stop" });
@@ -327,10 +424,26 @@ function runRow(r, columns) {
   return tr;
 }
 
-// "Restored" for a restore run, the backup statuses otherwise
+// "Restored" for a restore run, "Synced" for a sync, the backup statuses otherwise
 function runStatus(r) {
+  if (r.kind === "sync") {
+    return r.status === "ok" ? t("Synced") : r.status === "failed" ? t("Sync failed") : statusText(r.status);
+  }
   if (r.kind !== "restore") return statusText(r.status);
   return r.status === "ok" ? t("Restored") : r.status === "failed" ? t("Restore failed") : statusText(r.status);
+}
+
+// a sync in the History list: what came in from the other PC, in one cell
+function syncRow(r) {
+  const tr = document.createElement("tr");
+  const result = el("td", `status-${r.status}`, runStatus(r));
+  if (r.error) result.title = tMsg(r.error);
+  const what = [t("{files} brought in", { files: plural(r.new || 0, "file") })];
+  if (r.deleted) what.push(t("{n} deleted here", { n: r.deleted }));
+  const summary = el("td", "muted", what.join(" · "));
+  summary.colSpan = 4;
+  tr.append(el("td", "", when(r.started)), result, summary);
+  return tr;
 }
 
 // a restore in the History list: what went back, in one cell where a backup's counts go
@@ -393,6 +506,7 @@ function renderJob(job) {
   q(".small-backup").disabled = busy;
   q(".check").disabled = busy;
   q(".review").disabled = busy;
+  q(".sync").disabled = busy;
   // the one line a folded card shows
   const short = pendingShort(p);
   q(".job-summary").innerHTML = run && run.job === job.id
@@ -464,7 +578,8 @@ function showHistory(m) {
   if (m.job !== history.job) return;
   history.runs = m.append ? history.runs.concat(m.runs) : m.runs;
   $("history-rows").replaceChildren(...history.runs.map((r) => {
-    const tr = r.kind === "restore" ? restoreRow(r) : runRow(r, ["when", "result", "new", "changed", "deleted", "sent"]);
+    const tr = r.kind === "restore" ? restoreRow(r) : r.kind === "sync" ? syncRow(r)
+      : runRow(r, ["when", "result", "new", "changed", "deleted", "sent"]);
     tr.classList.toggle("selected", r.id === history.selected);
     tr.onclick = () => {
       history.selected = r.id;
@@ -485,9 +600,11 @@ function showRunDetail(m) {
   const box = $("history-detail");
   box.replaceChildren();
   if (r.kind === "restore") return showRestoreDetail(r, box);
-  box.append(el("div", "detail-title", `${when(r.started)} · ${statusText(r.status)}`));
+  box.append(el("div", "detail-title", `${when(r.started)} · ${runStatus(r)}`));
   const facts = [];
   if (r.finished) facts.push(t("took {s} s", { s: Math.max(1, Math.round(r.finished - r.started)) }));
+  if (r.kind === "sync" && r.new != null) facts.push(t("{files} brought in", { files: plural(r.new, "file") }));
+  if (r.kind === "sync" && r.deleted) facts.push(t("{n} deleted here", { n: r.deleted }));
   if (r.sent) facts.push(t("{size} uploaded", { size: size(r.sent) }));
   if (r.report) facts.push(t("report: {report}", { report: r.report }));
   box.append(el("div", "muted", facts.join(" · ")));
@@ -686,8 +803,7 @@ function makeForm(job) {
     send({ type: "remove_job", id: form.dataset.id });
   };
   form.querySelector(".browse").onclick = async () => {
-    if (!(window.pywebview && window.pywebview.api)) { showError(t("The folder dialog works in the app's own window - type the folder instead.")); return; }
-    const folder = await window.pywebview.api.pick_folder(form.elements.source.value);
+    const folder = await pickFolder(form.elements.source.value);
     if (!folder) return;
     const f = form.elements;
     f.source.value = folder;
@@ -1149,6 +1265,7 @@ function renderTask() {
 }
 
 function showTaskResult(done) {
+  if (done.kind === "sync") return showSyncResult(done);
   const r = done.result;
   const box = $(`${done.kind}-result`);
   const why = r.error ? tMsg(friendlyError(r.error)) : "";     // "the download server has an expired certificate" and the like
@@ -1187,11 +1304,7 @@ $("pick-none").onclick = () => pickAction("none");
 $("pick-invert").onclick = () => pickAction("invert");
 $("restore-folder").oninput = () => { document.querySelector("input[name=restore-to][value=other]").checked = true; };
 $("restore-browse").onclick = async () => {
-  if (!(window.pywebview && window.pywebview.api)) {
-    showError(t("The folder dialog works in the app's own window - type the folder instead."));
-    return;
-  }
-  const folder = await window.pywebview.api.pick_folder($("restore-folder").value);
+  const folder = await pickFolder($("restore-folder").value);
   if (folder) {
     $("restore-folder").value = folder;
     document.querySelector("input[name=restore-to][value=other]").checked = true;
@@ -1213,11 +1326,7 @@ $("restore-go").onclick = () => {
          files: [...restore.picked], to, overwrite });
 };
 $("adopt-browse").onclick = async () => {
-  if (!(window.pywebview && window.pywebview.api)) {
-    showError(t("The folder dialog works in the app's own window - type the folder instead."));
-    return;
-  }
-  const folder = await window.pywebview.api.pick_folder($("adopt-folder").value);
+  const folder = await pickFolder($("adopt-folder").value);
   if (folder) $("adopt-folder").value = folder;
 };
 $("adopt-go").onclick = () => {
@@ -1305,6 +1414,9 @@ function connect() {
         if (!task || task.started !== m.task.started) taskLines = [];
         task = m.task;
         if (m.line) taskLines = taskLines.concat(m.line.split("\n")).slice(-200);
+        if (task.kind === "sync" && m.line && syncJob === task.job && !$("sync").hidden) {
+          $("sync-sub").textContent = m.line;
+        }
       }
       renderTask();
       for (const { job } of cards.values()) renderJob(job);

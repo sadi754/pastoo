@@ -30,6 +30,9 @@ FA = {
     "{days} days since the last backup": "{days} روز از آخرین بکاپ", "never backed up": "هنوز بکاپ نگرفته",
     "Automatic backups don't run while Pastoo is closed.\n\nExit anyway?":
         "وقتی Pastoo بسته است، بکاپ خودکار انجام نمی‌شود.\n\nبا این حال خارج می‌شوید؟",
+    "Exit anyway": "خروج با این حال",
+    "Automatic backups don't run while Pastoo is closed.\n\nClick Exit again within 30 seconds to quit.":
+        "وقتی Pastoo بسته است، بکاپ خودکار انجام نمی‌شود.\n\nبرای خروج، تا ۳۰ ثانیه دوباره «خروج» را بزنید.",
 }
 _DIGITS = str.maketrans("0123456789", "۰۱۲۳۴۵۶۷۸۹")
 

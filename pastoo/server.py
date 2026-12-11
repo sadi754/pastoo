@@ -229,6 +229,15 @@ class WebServer:
             why = self.service.start_verify(job_id, sample if isinstance(sample, int) and sample > 0 else None)
             if why:
                 self._send(queue, {"type": "error", "message": why})
+        elif kind == "sync":
+            resolution = message.get("resolution", "ask")
+            try:
+                why = self.service.start_sync(job_id, bool(message.get("delete_remote")), resolution)
+            except ValueError as e:
+                self._send(queue, {"type": "error", "message": str(e)})
+                return
+            if why:
+                self._send(queue, {"type": "error", "message": why})
 
     _SETTINGS = ("settings", "measure", "save_job", "remove_job", "save_app", "set_key", "test_key",
                  "usage", "list_roots", "restore_from", "adopt_job", "root_info")

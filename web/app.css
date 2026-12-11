@@ -360,3 +360,10 @@ label.inline input.num { width: 70px; }
 /* a folded chevron points to where the text starts */
 [dir="rtl"] .chevron { transform: scaleX(-1); }
 [dir="rtl"] .job-form:not(.folded) .form-head .chevron, [dir="rtl"] .job:not(.folded) .job-head .chevron { transform: rotate(90deg); }
+
+/* ---------- sync with the other PC ---------- */
+.sync-block { margin-top: 14px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px;
+              font-size: 12px; line-height: 1.6; display: flex; flex-direction: column; gap: 8px; }
+.sync-list { margin: 0; padding-inline-start: 18px; color: var(--text-2); max-height: 160px; overflow: auto; }
+.sync-list li { font-size: 12px; }
+.sync-block .actions { margin: 0; }

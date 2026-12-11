@@ -283,6 +283,24 @@
   </section>
 </div>
 
+<div class="overlay" id="sync" hidden>
+  <section class="sheet">
+    <header class="sheet-head">
+      <div>
+        <h2 id="sync-title">Sync</h2>
+        <div class="muted" id="sync-sub"></div>
+      </div>
+      <button class="btn ghost" id="sync-close" aria-label="Close">✕</button>
+    </header>
+    <div class="sheet-body" id="sync-body"></div>
+    <footer class="sheet-foot">
+      <span class="muted" id="sync-foot"></span>
+      <span class="spacer"></span>
+      <button class="btn" id="sync-cancel">Close</button>
+    </footer>
+  </section>
+</div>
+
 <template id="job-card">
   <section class="card job">
     <header class="job-head" title="Show / hide details">
@@ -314,6 +332,7 @@
 
     <div class="actions">
       <button class="btn primary backup">Back up now</button>
+      <button class="btn ghost sync">Sync with the other PC</button>
     </div>
 
     <div class="progress" hidden>

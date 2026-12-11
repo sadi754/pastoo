@@ -15,7 +15,7 @@ import time
 
 from . import autostart, backuplog, i18n, jobs as jobs_mod, keystore, settings as settings_mod
 from .settings import GB, MB
-from .engine import blob, manifest, restore as restore_mod, runner
+from .engine import blob, manifest, restore as restore_mod, runner, scan, sync as sync_mod
 from .engine.plan import plan_units
 from .engine.scan import measure
 from .engine.verify import verify
@@ -495,6 +495,118 @@ class BackupService:
         """Check `sample` random bundles, or all of them (None). Returns None when started, else why not."""
         job = jobs_mod.get(job_id)
         return self._start_task("verify", job, self._verify, sample)
+
+    def start_sync(self, job_id, delete_remote=False, resolution="ask"):
+        """Bring this folder in line with the destination before the next backup: files only the
+        other PC changed are downloaded, files only changed here are left for the backup to send.
+        `delete_remote`: also delete here what was deleted on the other PC.
+        `resolution`: what to do with a file both PCs changed - "ask" leaves it alone and
+        reports it, "mine" keeps this PC's copy (the backup sends it), "theirs" takes theirs
+        and keeps this PC's copy as a conflict file. Returns None when started, else why not."""
+        if resolution not in ("ask", "mine", "theirs"):
+            raise ValueError("a sync decision is ask, mine or theirs")
+        job = jobs_mod.get(job_id)
+        if job.restore_only:
+            raise ValueError("this job only reads a backup; it has no folder to sync")
+        return self._start_task("sync", job, self._sync, bool(delete_remote), resolution)
+
+    def _sync(self, job, delete_remote, resolution):
+        store = self.store_factory()
+        run_id = store.start_run(job, "sync")
+        status, fields = "failed", {}
+        try:
+            dest = self.destination_factory()
+            if not os.path.isdir(job.source):
+                raise ValueError(f"no such folder: {job.source}")
+            self._task_line("== reading the destination's _backup.json (one request) ...")
+            theirs, info = manifest.read(job, dest, cache=self._manifest_cache)
+            if not theirs or not theirs["files"]:
+                raise ValueError(f"there is no {job.manifest_name} on {dest.label} to sync with "
+                                 f"- back this folder up once first")
+            base = dict(store.load(job)["files"])
+            if not base:
+                self._task_line("== this PC has no record of this job yet; a copy that is already the "
+                                "same counts as unchanged, anything else is one of the conflicts")
+            self._task_line(f"== comparing {len(theirs['files'])} file(s) on the destination with "
+                            f"{job.source} ...")
+            mine, busy = scan.hash_files(job, scan.local_files(job), base)
+            if busy:
+                raise ValueError(f"{len(busy)} file(s) are being written to - try again in a moment: {busy[0]}")
+            plan = sync_mod.decide(base, mine, theirs["files"])
+            self._task_line(f"== {sync_mod.summary(plan)}", total=len(plan["pull"]))
+
+            keep_here = list(plan["push"]) + list(plan["deleted_local"])
+            pull = list(plan["pull"])
+            for rel, why in plan["conflict"]:
+                if resolution == "mine":
+                    keep_here.append(rel)           # the next backup sends this PC's copy
+                elif resolution == "theirs":
+                    pull.append(rel)
+                    self._keep_aside(job, rel)      # this PC's copy is not thrown away
+            delete = [rel for rel in plan["deleted_remote"] if delete_remote]
+
+            written = 0
+            if pull:
+                self._download_preflight(theirs)
+                self._task_line(f"== getting {len(pull)} file(s) from {len(restore_mod.plan(theirs, pull))} bundles",
+                                total=len(restore_mod.plan(theirs, pull)), bytes_done=0,
+                                bytes_total=sum(theirs["units"][k]["size"]
+                                                for k in restore_mod.plan(theirs, pull)))
+                res = restore_mod.restore(job, theirs, dest, pull, job.source, overwrite=True, emit=self._task_emit)
+                written = res["written"]
+            for rel in delete:
+                self._remove(job, rel)
+            for rel in keep_here:
+                self._task_line(f"   to send on the next backup: {rel}")
+
+            state = {k: (dict(v) if isinstance(v, dict) else list(v) if isinstance(v, list) else v)
+                     for k, v in theirs.items()}
+            for rel in keep_here + delete:
+                state["files"].pop(rel, None)       # so the next backup sees a change, not a stale sha1
+            store.save(job, state)
+            status = "ok" if written or delete else "nothing"
+            fields = {"new": written, "changed": 0, "deleted": len(delete), "bundles": 0, "sent": 0}
+            self._task_line(f"== done: {written} file(s) brought in, {len(keep_here)} change(s) wait for the next "
+                            f"backup" + (f", {len(delete)} deleted" if delete else "")
+                            + (f", {len(plan['conflict'])} conflict(s)"
+                               if plan["conflict"] and resolution == "ask" else ""))
+            return {"status": status, "written": written, "deleted": delete[:200],
+                    "to_send": keep_here[:200], "to_send_count": len(keep_here),
+                    "conflicts": [[rel, why] for rel, why in plan["conflict"][:200]],
+                    "conflict_count": len(plan["conflict"]),
+                    "deleted_remote": plan["deleted_remote"][:200],
+                    "deleted_remote_count": len(plan["deleted_remote"]),
+                    "resolution": resolution}
+        except Exception as e:                      # also in the History: a sync that could not start
+            fields["error"] = str(e)
+            raise
+        finally:
+            store.finish_run(run_id, status, **fields)
+            store.close()
+
+    def _keep_aside(self, job, rel):
+        """This PC's copy of a file whose other copy is taken from the destination - kept next to
+        it under a conflict name, so the edit is still there to compare or merge."""
+        path = os.path.join(job.source, *rel.split("/"))
+        try:
+            with open(path, "rb") as f:
+                data = f.read()
+        except OSError as e:
+            self._task_line(f"   cannot keep a copy of {rel}: {e.strerror or e}")
+            return
+        target = os.path.join(job.source, *sync_mod.side_by_side(
+            rel, time.strftime("%Y-%m-%d %H-%M-%S")).split("/"))
+        with open(target, "wb") as f:
+            f.write(data)
+        self._task_line(f"   kept this PC's copy as {os.path.relpath(target, job.source)}")
+
+    def _remove(self, job, rel):
+        path = os.path.join(job.source, *rel.split("/"))
+        try:
+            os.remove(path)
+        except FileNotFoundError:
+            return
+        self._task_line(f"   deleted (it was deleted on the destination): {rel}")
 
     def _start_task(self, kind, job, target, *args):
         if not self._busy.acquire(blocking=False):

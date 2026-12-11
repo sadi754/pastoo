@@ -1,5 +1,33 @@
 # Changelog
 
+## 1.2.2
+
+The same folder on two PCs, and two fixes around closing the app.
+
+- **Sync with the other PC** - a new button on each job: it asks the destination what changed
+  since this PC's last backup and downloads only the bundles that hold it, so the folder here
+  matches the folder on the other PC. Three lists are compared - what this PC knew, what is on
+  its disk now, what the destination holds - so an edit made only here is left alone for the
+  next backup to send, and an edit made on both PCs is a conflict rather than a lost change.
+- **Nothing is overwritten silently** - a file both PCs changed is a question: keep this PC's
+  copies (the next backup sends them) or take the other PC's copies; the version that loses is
+  kept next to it as `name (conflict 2026-12-11 16-05-31).ext`.
+- **Deletions are a question too** - a file deleted on the other PC is only reported; the app
+  deletes it here only when you press the button. A second Sync with nothing to do costs one
+  request and says the folder is already the same.
+- **Sync runs in the History** - listed with the backups: how many files came in, how many
+  were deleted here, and whether it failed.
+- **Exit asks in the tray menu** - the Windows question box that appeared on *Exit* could come
+  up behind other windows and swallow the clicks, so the app never closed. Now the first
+  *Exit* warns that automatic backups stop and turns the item into *Exit anyway*; a second
+  click within 30 seconds quits. A watchdog closes the app even if one of its threads hangs.
+- **The window starts again when .NET is unhappy** - pythonnet's .NET Framework loader cannot
+  always find its runtime assembly; the window then starts again with the .NET runtime (when
+  `dotnet` is there), and if that fails the UI opens in the browser instead of leaving the app
+  without a window.
+- The window process is started from the data folder, not the program folder - with the
+  program folder as the working directory pythonnet could not load its runtime at all.
+
 ## 1.2.1
 
 Restore from a backup on any PC, and small steps around it.
