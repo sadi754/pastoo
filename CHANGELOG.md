@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.2.4
+
+- **A restore no longer brings back an old copy of the folder** - files.ir can end up with two
+  `_backup.json` entries in a folder when deleting the old one fails at the wrong moment (a
+  500, a dropped connection). Pastoo kept whichever one came last in the listing, so a restore
+  on the other PC could use a manifest weeks old and put back folders that had been moved
+  since. It now always reads the newest entry, and a backup deletes leftover copies of
+  `_backup.json` / `_index.txt` next to the new one.
+
 ## 1.2.3
 
 - **The UI no longer opens in the browser by itself** - *Open Pastoo* opened a browser tab when

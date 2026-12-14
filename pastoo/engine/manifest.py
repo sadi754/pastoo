@@ -27,6 +27,27 @@ def build(job, state, stamp):
     }, ensure_ascii=False, indent=1).encode("utf8")
 
 
+def _newer(a, b):
+    """files.ir can hold two entries of the same name when deleting the old one failed at the
+    wrong moment (a 500, a dropped connection). The newest one is the real manifest - a stale
+    one would make a restore on another PC bring back an old copy of the folder."""
+    ka = a.get("created_at") or a.get("updated_at") or ""
+    kb = b.get("created_at") or b.get("updated_at") or ""
+    if ka != kb:
+        return ka > kb
+    return int(a.get("id") or 0) > int(b.get("id") or 0)
+
+
+def _by_name(files):
+    """{name: entry}, the newest entry when a name appears more than once."""
+    out = {}
+    for e in files:
+        old = out.get(e["name"])
+        if old is None or _newer(e, old):
+            out[e["name"]] = e
+    return out
+
+
 def read(job, dest, cache=None):
     """(state, settings) rebuilt from the destination's _backup.json, or (None, None).
 
@@ -36,7 +57,7 @@ def read(job, dest, cache=None):
     root = dest.find_root(job.remote_root)
     if root is None:
         return None, None
-    entries = {e["name"]: e for e in dest.entries(root) if e["type"] != "folder"}
+    entries = _by_name(e for e in dest.entries(root) if e["type"] != "folder")
     if job.manifest_name not in entries:
         return None, None
     manifest_id = int(entries[job.manifest_name]["id"])

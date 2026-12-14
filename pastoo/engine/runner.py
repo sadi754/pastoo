@@ -425,6 +425,14 @@ def upload(job, state, sc, dest, save, emit, jobs=JOBS, cancel=None, clock=time.
                 dest.delete(eid)
             except RemoteError:
                 pass
+    try:                        # any other copy left by an earlier failed delete: the newest two stay
+        keep = {int(state["index_id"]), int(state["manifest_id"])}
+        for e in dest.entries(root):
+            if e.get("name") in (job.index_name, job.manifest_name) and e["type"] != "folder" \
+                    and int(e["id"]) not in keep:
+                dest.delete(int(e["id"]))
+    except RemoteError as e:
+        emit("warn", f"    old copies of the manifest not deleted: {e}")
     minutes = (time.time() - started) / 60
     emit("done", f"== done: {len(uploaded)} bundles ({human(sent)}) in {minutes:.1f} min"
          + (f", report {report_path}" if report_path else ""),
