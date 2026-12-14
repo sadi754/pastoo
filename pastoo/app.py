@@ -43,9 +43,14 @@ class WindowProcess:
                 windows = winutil.windows_of(self._process.pid)
                 for hwnd in windows:
                     winutil.bring_to_front(hwnd)
-                if not windows:         # it gave up on its native window and opened the browser instead
+                if not windows and os.path.exists(paths.BROWSER_UI):
+                    # no window because that process fell back to the browser: a tab, not a window
                     webbrowser.open(self.url)
-                return
+                return              # otherwise the window is still starting: it will show itself
+            try:
+                os.remove(paths.BROWSER_UI)     # left by an earlier window process
+            except OSError:
+                pass
             # Not the program's own folder: with that as the working directory pythonnet's .NET
             # Framework loader cannot resolve its runtime assembly (the program's DLLs win).
             self._process = subprocess.Popen([*_self_command(), "--window", self.url], cwd=paths.DATA_DIR)

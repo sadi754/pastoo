@@ -14,7 +14,7 @@ import webbrowser
 
 import webview
 
-from . import icons, winutil
+from . import icons, paths, winutil
 
 log = logging.getLogger(__name__)
 
@@ -72,7 +72,13 @@ def _retry_with_dotnet(url):
 
 def _in_browser(url):
     """No native window at all: the UI is a web page, so the browser does. This process stays
-    alive so the app does not start another window process; the app ends it when it exits."""
+    alive so the app does not start another window process; the app ends it when it exits.
+    The marker tells the app that "Open Pastoo" has to open a browser tab, not a window."""
+    try:
+        with open(paths.BROWSER_UI, "w", encoding="utf-8") as f:
+            f.write(url)
+    except OSError:
+        log.warning("Could not leave the browser-UI marker", exc_info=True)
     webbrowser.open(url)
     threading.Event().wait()
 

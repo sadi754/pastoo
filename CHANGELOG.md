@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.2.3
+
+- **The UI no longer opens in the browser by itself** - *Open Pastoo* opened a browser tab when
+  the window was still starting (a second click on the tray icon was enough), because "no
+  window found yet" was taken for "the window fell back to the browser". The window process
+  now leaves a marker only when it really does fall back, and until a window appears the app
+  simply waits for it.
+- **The folder dialog in a browser tab** asks for the path in a prompt instead of an error.
+
 ## 1.2.2
 
 The same folder on two PCs, and two fixes around closing the app.

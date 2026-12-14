@@ -15,6 +15,9 @@ RUN_LOCK = os.path.join(DATA_DIR, "run.lock")           # one backup at a time, 
 # PASTOO_INSTANCE=<suffix> runs a separate copy, e.g. to check a build next to the one in use
 INSTANCE = os.environ.get("PASTOO_INSTANCE", "")
 INSTANCE_FILE = os.path.join(DATA_DIR, f"instance{INSTANCE}.json")  # how a second launch finds the running app
+# written by the window process when it could not make a native window and opened the UI in the
+# browser instead; the app reads it to know that "Open Pastoo" means a browser tab
+BROWSER_UI = os.path.join(DATA_DIR, f"browser-ui{INSTANCE}.txt")
 
 FROZEN = bool(getattr(sys, "frozen", False))            # running as Pastoo.exe
 if FROZEN:
