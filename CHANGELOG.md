@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.2.5
+
+- **Restoring a folder picked on files.ir always reads the destination** - a restore-only job
+  (Restore from files.ir) showed and restored an old copy of the folder: removing a job kept
+  its state behind, and adding the same folder again gave the job the same id, so it found
+  that old state and restored it instead of `_backup.json`. It now always reads the
+  destination, and removing a job drops its stored state.
+
 ## 1.2.4
 
 - **A restore no longer brings back an old copy of the folder** - files.ir can end up with two

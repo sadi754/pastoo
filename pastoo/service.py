@@ -22,7 +22,7 @@ from .engine.verify import verify
 from .remote.base import RemoteError
 from .remote.filesir import FilesIr, load_key
 from .runlock import RunLock
-from .store import Store
+from .store import Store, empty
 
 log = logging.getLogger(__name__)
 
@@ -373,7 +373,11 @@ class BackupService:
 
     def _restore_state(self, job):
         """The job's state for restore: the local database, or _backup.json from the
-        destination when this PC has never backed this job up (restore on a new computer)."""
+        destination when this PC has never backed this job up (restore on a new computer).
+        A restore-only job always reads the destination: it has no backup of its own, and a
+        leftover state from an earlier restore of the same folder would restore that old copy."""
+        if job.restore_only:
+            return manifest.fetch(job, self.destination_factory(), cache=self._manifest_cache) or empty()
         store = self.store_factory()
         try:
             state = store.load(job)
@@ -831,6 +835,11 @@ class BackupService:
         data["jobs"] = [j for j in data["jobs"] if j["id"] != job_id]
         settings_mod.save(data)
         jobs_mod.reload()
+        store = self.store_factory()        # so a job added again with the same id starts clean
+        try:
+            store.drop(job_id)
+        finally:
+            store.close()
 
     def add_restore_job(self, root_name):
         """A job for restoring an existing folder on files.ir (no local source to back up).

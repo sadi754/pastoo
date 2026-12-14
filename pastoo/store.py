@@ -164,6 +164,14 @@ class Store:
         return self.db.execute("SELECT COUNT(*) FROM runs WHERE job_id = ? AND report IS NOT NULL",
                                (job.id,)).fetchone()[0]
 
+    def drop(self, job_id):
+        """Forget everything kept for a job (its backup on files.ir stays). Without this a job
+        added again with the same id - a deleted restore-only job is often added back - would
+        find the old state and restore that instead of reading the destination."""
+        with self.db:
+            for table in ("jobs", "folders", "units", "files", "versions", "checks", "runs"):
+                self.db.execute(f"DELETE FROM {table} WHERE job_id = ?", (job_id,))
+
     def runs(self, job, limit=20, before=None):
         """Newest first, without the file lists; before = a run id, for paging."""
         cur = self.db.execute(f"SELECT {RUN_COLUMNS} FROM runs WHERE job_id = ? AND id < ? ORDER BY id DESC LIMIT ?",
